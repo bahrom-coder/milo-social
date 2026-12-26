@@ -10192,15 +10192,18 @@ async function initGroupsPage() {
                 pq.textContent = `📊 ${pollObj.question}`;
                 pollBox.appendChild(pq);
                 const total = Math.max(0, Number(pollObj.total_votes || 0));
-                pollObj.options.forEach((opt) => {
+                const hasVote = pollObj.my_vote !== null && pollObj.my_vote !== undefined;
+                pollObj.options.forEach((opt, arrIdx) => {
+                    const optIdx = Number(opt.index ?? opt.idx ?? arrIdx);
+                    const isVoted = hasVote && Number(pollObj.my_vote) === optIdx;
                     const ob = document.createElement('button');
                     ob.type = 'button';
-                    ob.className = `group-poll-opt${Number(pollObj.my_vote) === Number(opt.index) ? ' voted' : ''}`;
+                    ob.className = `group-poll-opt${isVoted ? ' voted' : ''}`;
                     const pct = total > 0 ? Math.round((Number(opt.votes || 0) / total) * 100) : 0;
                     const row = document.createElement('div');
                     row.className = 'group-poll-opt-row';
                     const lTxt = document.createElement('span');
-                    lTxt.textContent = `${Number(pollObj.my_vote) === Number(opt.index) ? '✓ ' : ''}${opt.text}`;
+                    lTxt.textContent = `${isVoted ? '✓ ' : ''}${opt.text}`;
                     const rTxt = document.createElement('small');
                     rTxt.textContent = `${opt.votes || 0} (${pct}%)`;
                     row.append(lTxt, rTxt);
@@ -10212,7 +10215,7 @@ async function initGroupsPage() {
                         try {
                             const vr = await apiFetch('groups.php?action=vote_poll', {
                                 method: 'POST',
-                                body: JSON.stringify({ message_id: m.id, option_idx: opt.index }),
+                                body: JSON.stringify({ message_id: m.id, option_idx: optIdx }),
                             });
                             if (vr.poll) {
                                 m.poll = vr.poll;

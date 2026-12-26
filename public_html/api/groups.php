@@ -269,6 +269,7 @@ function hydrateGroupMessagePolls(PDO $pdo, array $rows, int $userId): array
                     $cnt = (int) ($votesByMsg[$mid][$idx] ?? 0);
                     $totalVotes += $cnt;
                     $opts[] = [
+                        'index' => $idx,
                         'idx'   => $idx,
                         'text'  => (string) $optText,
                         'votes' => $cnt,
