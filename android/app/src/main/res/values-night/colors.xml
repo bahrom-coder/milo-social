@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#0A84FF</color>
+    <color name="brand_on_primary">#FFFFFF</color>
+    <color name="brand_primary_soft">#13263E</color>
+    <color name="brand_secondary">#818CF8</color>
+
+    <color name="surface_bg">#000000</color>
+    <color name="card_bg">#0F1218</color>
+    <color name="surface_soft">#1B1F27</color>
+    <color name="pill_soft">#1B1F27</color>
+    <color name="pill_stroke">#262B36</color>
+    <color name="divider_line">#1C2029</color>
+    <color name="nav_bar_bg">#0A0C10</color>
+
+    <color name="text_primary">#F9FAFB</color>
+    <color name="text_secondary">#9CA3AF</color>
+
+    <color name="badge_red">#FF453A</color>
+    <color name="online_green">#30D158</color>
+    <color name="warning_bg">#26F59E0B</color>
+    <color name="warning_text">#FBBF24</color>
+    <color name="success_bg">#2430D158</color>
+    <color name="success_text">#30D158</color>
+    <color name="accent_soft">#266366F1</color>
+    <color name="announcement_bg">#162032</color>
+    <color name="announcement_text">#E2E8F0</color>
+    <color name="bubble_mine">#1B3B63</color>
+    <color name="bubble_other">#1B1F27</color>
+    <color name="quote_bg">#22FFFFFF</color>
+    <color name="spoiler_hidden">#4B5563</color>
+</resources>

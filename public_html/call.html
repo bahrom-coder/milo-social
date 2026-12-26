@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#04060a">
+    <title>Qo'ng'iroq — Milo</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css?v=48">
+</head>
+<body data-page="call">
+    <main class="rtc-stage-wrap">
+        <section class="card rtc-stage call-stage-fullscreen">
+            <div class="rtc-header">
+                <div>
+                    <strong id="callPeerName">@foydalanuvchi</strong>
+                    <div id="callStatusText" class="muted">Tayyorlanmoqda...</div>
+                </div>
+                <div class="topbar-actions" style="gap:8px;">
+                    <span id="callTimer" class="verified-pill">00:00</span>
+                    <button type="button" id="callFullscreenBtn" class="live-overlay-icon-btn" title="To'liq ekran" aria-label="To'liq ekran">
+                        <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="rtc-video-box" id="callVideoBox">
+                <video id="remoteVideo" class="rtc-remote-video" autoplay playsinline></video>
+                <audio id="remoteAudio" autoplay playsinline></audio>
+                <video id="localVideo" class="rtc-local-video" autoplay playsinline muted></video>
+                <div id="audioCallAvatar" class="rtc-audio-placeholder hidden">
+                    <span class="avatar avatar-lg" id="audioPeerInitial">?</span>
+                    <p class="muted" id="audioCallHint">Audio qo'ng'iroq</p>
+                </div>
+            </div>
+
+            <div class="rtc-controls">
+                <button type="button" id="unlockAudioBtn" class="btn btn-primary hidden">🔊 Ovozni yoqish</button>
+                <button type="button" id="muteAudioBtn" class="btn btn-secondary"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg> Ovoz yoqiq</button>
+                <button type="button" id="toggleVideoBtn" class="btn btn-secondary"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg> Kamera yoqiq</button>
+                <button type="button" id="shareScreenBtn" class="btn btn-secondary"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> Ekran ulashish</button>
+                <button type="button" id="hangupBtn" class="btn btn-danger"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg> Tugatish</button>
+            </div>
+        </section>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="i18n.js?v=48"></script>
+    <script src="app.js?v=48"></script>
+</body>
+</html>

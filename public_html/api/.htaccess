@@ -1,0 +1,11 @@
+Options -Indexes
+
+<FilesMatch "^(config\.local\.php|schema\.sql|schema_sync\.php|payments_lib\.php|\.install\.lock)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

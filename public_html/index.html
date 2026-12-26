@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0B0E14">
+    <title>Lenta — Milo</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css?v=48">
+</head>
+<body data-page="feed" class="has-mobile-bottom-nav">
+    <header class="topbar">
+        <div class="container container-wide topbar-inner">
+            <a href="index.html" class="topbar-brand">
+                <span class="brand-logo small"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17V7.4c0-.9.7-1.6 1.6-1.6.5 0 1 .2 1.3.7L12 12l4.1-5.5c.3-.5.8-.7 1.3-.7.9 0 1.6.7 1.6 1.6V17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span class="brand-text">Milo</span>
+            </a>
+
+            <div class="search-box">
+                <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+                <input type="search" id="searchInput" data-i18n-placeholder="search_placeholder" placeholder="Milo'da qidirish (@user, #tag, post)..." autocomplete="off" aria-label="Qidirish">
+                <div id="searchResults" class="card dropdown-panel hidden"></div>
+            </div>
+
+            <div class="topbar-actions">
+                <a href="messages.html" id="dmNavLink" class="btn btn-ghost btn-sm icon-btn" aria-label="Shaxsiy xabarlar" title="Xabarlar">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                    <span id="dmBadge" class="badge hidden">0</span>
+                </a>
+
+                <div class="notif-wrap">
+                    <button type="button" id="notifBtn" class="btn btn-ghost btn-sm icon-btn" aria-label="Bildirishnomalar" title="Bildirishnomalar">
+                        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                        <span id="notifBadge" class="badge hidden">0</span>
+                    </button>
+                    <div id="notifPanel" class="card dropdown-panel notif-panel hidden">
+                        <div class="dropdown-header">
+                            <strong>Bildirishnomalar</strong>
+                            <button type="button" id="markAllReadBtn" class="btn btn-ghost btn-xs">Hammasini o'qish</button>
+                        </div>
+                        <div id="notifList" class="notif-list"></div>
+                    </div>
+                </div>
+
+                <a href="admin.html" id="adminLink" class="btn btn-ghost btn-sm admin-nav-pill hidden" title="Admin panel"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin</span></a>
+                <button type="button" id="walletNavBtn" class="btn btn-ghost btn-sm wallet-pill-btn" title="Hamyon (Payme / Click)"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h4"/></svg><span>0 so'm</span></button>
+                <select id="langSelect" class="lang-select" aria-label="Til">
+                    <option value="uz">UZ — O'zbek</option>
+                    <option value="ru">RU — Русский</option>
+                    <option value="en">EN — English</option>
+                    <option value="tr">TR — Türkçe</option>
+                    <option value="kk">KK — Қазақша</option>
+                    <option value="ky">KY — Кыргызча</option>
+                    <option value="tg">TG — Тоҷикӣ</option>
+                    <option value="az">AZ — Azəri</option>
+                    <option value="de">DE — Deutsch</option>
+                    <option value="fr">FR — Français</option>
+                    <option value="es">ES — Español</option>
+                    <option value="ar">AR — العربية</option>
+                    <option value="ko">KO — 한국어</option>
+                </select>
+                <button type="button" id="themeToggleBtn" class="btn btn-ghost btn-sm icon-btn" aria-label="Mavzuni almashtirish" title="Mavzu"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+                <a href="profile.html" id="currentUserLink" class="user-badge">@profil</a>
+                <button type="button" id="logoutBtn" class="btn btn-ghost btn-sm" data-i18n="nav_logout">Chiqish</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container container-wide feed-shell">
+        <aside class="nav-rail" aria-label="Asosiy navigatsiya">
+            <nav class="card nav-rail-card">
+                <a href="index.html" class="nav-rail-link active">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+                    <span class="nav-label" data-i18n="nav_feed">Lenta</span>
+                </a>
+                <a href="reels.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4"/><line x1="2" y1="8" x2="22" y2="8"/><polygon points="10 12 16 15 10 18 10 12"/></svg>
+                    <span class="nav-label">Reels</span>
+                </a>
+                <a href="clubs.html" class="nav-rail-link" title="Qiziqish klublari">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V10"/><path d="M19 21V10"/><path d="M9 21V10"/><path d="M15 21V10"/><polygon points="12 3 2 9 22 9"/></svg>
+                    <span class="nav-label" data-i18n="nav_clubs">Klublar</span>
+                </a>
+                <a href="spaces.html" class="nav-rail-link" title="Audio xonalar">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                    <span class="nav-label" data-i18n="nav_spaces">Xonalar</span>
+                </a>
+                <a href="watch.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><polygon points="10 8 15 11 10 14 10 8"/></svg>
+                    <span class="nav-label">Watch</span>
+                </a>
+                <a href="groups.html?kind=group" class="nav-rail-link" title="Guruhlar">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <span class="nav-label" data-i18n="nav_groups">Guruhlar</span>
+                </a>
+                <a href="groups.html?kind=channel" class="nav-rail-link nav-rail-desktop-only" title="Kanallar">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/></svg>
+                    <span class="nav-label" data-i18n="nav_channels">Kanallar</span>
+                </a>
+                <a href="live.html" class="nav-rail-link" title="Jonli efir">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+                    <span class="nav-label" data-i18n="nav_live">Live</span>
+                </a>
+                <a href="leaderboard.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                    <span class="nav-label">Reyting</span>
+                </a>
+                <a href="messages.html" class="nav-rail-link nav-rail-desktop-only" title="Shaxsiy xabarlar">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    <span class="nav-label" data-i18n="nav_messages">Xabarlar</span>
+                </a>
+                <a href="admin.html" class="nav-rail-link admin-nav-only hidden" title="Admin panel">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    <span class="nav-label">Admin</span>
+                </a>
+            </nav>
+        </aside>
+
+        <div class="feed-main-col">
+            <section id="siteAnnouncementBar" class="site-announcement-bar hidden" role="status"></section>
+            <!-- 24 soatlik Stories qatori -->
+            <section id="storiesSection" class="card stories-bar" aria-label="Stories">
+                <button type="button" id="addStoryBtn" class="story-chip story-add-btn">
+                    <span class="story-ring">
+                        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </span>
+                    <span class="story-name-lbl" data-i18n="stories_add">Story</span>
+                </button>
+                <div id="storiesTrack" class="stories-track"></div>
+            </section>
+
+            <!-- Lenta filtri -->
+            <div class="tabs tabs-5 feed-tabs" role="tablist">
+                <button type="button" class="tab-btn active" data-feed="all" aria-selected="true">
+                    <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+                    <span data-i18n="tab_all">Barchasi</span>
+                </button>
+                <button type="button" class="tab-btn" data-feed="for_you" aria-selected="false">
+                    <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.5 4-2 6.5-2 10a4 4 0 0 0 8 0c0-2.5-1.2-4.5-2.5-6-.2 2.2-1.5 3.3-2.5 3.5C13.6 7.5 13 4.5 12 2z"/></svg>
+                    <span data-i18n="tab_for_you">Siz uchun</span>
+                </button>
+                <button type="button" class="tab-btn" data-feed="following" aria-selected="false">
+                    <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <span data-i18n="tab_following">Obunalar</span>
+                </button>
+                <button type="button" class="tab-btn" data-feed="bookmarks" aria-selected="false">
+                    <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                    <span data-i18n="tab_bookmarks">Saqlanganlar</span>
+                </button>
+                <button type="button" class="tab-btn" data-feed="drafts" aria-selected="false">
+                    <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    <span data-i18n="tab_drafts">Qoralamalar</span>
+                </button>
+            </div>
+
+            <div id="topicChipsRow" class="topic-chips-row">
+                <button type="button" class="discover-tag-chip topic-chip" data-topic="it">#IT</button>
+                <button type="button" class="discover-tag-chip topic-chip" data-topic="startap">#Startap</button>
+                <button type="button" class="discover-tag-chip topic-chip" data-topic="kitob">#Kitob</button>
+                <button type="button" class="discover-tag-chip topic-chip" data-topic="hayot">#Hayot</button>
+                <button type="button" class="discover-tag-chip topic-chip" data-topic="hazil">#Hazil</button>
+                <button type="button" class="discover-tag-chip topic-chip" data-topic="dizayn">#Dizayn</button>
+            </div>
+
+            <div id="tagFilterBanner" class="card tag-filter-banner hidden">
+                <span id="tagFilterText">#tag</span>
+                <button type="button" id="clearTagFilterBtn" class="btn btn-ghost btn-xs">&times; Tozalash</button>
+            </div>
+
+            <!-- Yangi post formasi -->
+            <section class="card composer-card" aria-label="Yangi post yaratish">
+                <form id="postForm">
+                    <div class="composer-input-row">
+                        <div id="composerAvatar" class="composer-avatar-slot">
+                            <span class="avatar" aria-hidden="true">M</span>
+                        </div>
+                        <textarea
+                            id="postContent"
+                            name="content"
+                            rows="1"
+                            maxlength="2000"
+                            data-i18n-placeholder="post_placeholder"
+                            placeholder="Nimalar bilan bandsiz? (#hashtag va @mention)"
+                        ></textarea>
+                    </div>
+
+                    <div id="imagePreviewWrap" class="image-preview hidden">
+                        <img id="imagePreview" alt="Tanlangan rasm ko'rinishi">
+                        <button type="button" id="openCaptionOverlayBtn" class="btn btn-secondary btn-xs caption-overlay-btn">Matn qo'shish</button>
+                        <button type="button" id="removeImageBtn" class="remove-img-btn" aria-label="Rasmni olib tashlash">&times;</button>
+                    </div>
+                    <div id="multiImagePreview" class="multi-image-preview hidden"></div>
+
+                    <div id="videoSelectedBadge" class="verified-pill hidden" style="margin-top:8px;"></div>
+                    <div id="audioPostSelectedBadge" class="verified-pill hidden" style="margin-top:8px;"></div>
+
+                    <div id="composerMoreDrawer" class="composer-more-drawer hidden">
+                        <div id="scheduleRow" class="schedule-row">
+                            <select id="postStatusSelect" class="lang-select" aria-label="Nashr holati">
+                                <option value="published">Hozir ulashish</option>
+                                <option value="draft">Qoralama sifatida saqlash</option>
+                                <option value="scheduled">Vaqtga rejalashtirish</option>
+                            </select>
+                            <input type="datetime-local" id="postScheduleInput" class="lang-select hidden" aria-label="Reja vaqti">
+                            <select id="postExpiresSelect" class="lang-select" aria-label="Vaqt kapsulasi">
+                                <option value="">Muddat: Doimiy</option>
+                                <option value="time:60">1 soatdan keyin yopilsin</option>
+                                <option value="time:1440">24 soatdan keyin yopilsin</option>
+                                <option value="views:10">10 ta ko'rishdan keyin</option>
+                                <option value="views:50">50 ta ko'rishdan keyin</option>
+                            </select>
+                            <select id="postVisibilitySelect" class="lang-select" aria-label="Ko'rinish darajasi">
+                                <option value="public">Hammaga (Ommaviy)</option>
+                                <option value="close_friends">Yaqin do'stlar</option>
+                                <option value="vip">Faqat VIP obunachilar</option>
+                            </select>
+                        </div>
+                        <div class="composer-more-tools">
+                            <button type="button" id="toggleQuizBtn" class="btn btn-ghost btn-sm file-label" title="Yutuqli Viktorina (Coins)">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                                <span>Viktorina</span>
+                            </button>
+                            <button type="button" id="toggleThreadBtn" class="btn btn-ghost btn-sm file-label" title="Post ipi (Thread)">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+                                <span>Ip</span>
+                            </button>
+                            <button type="button" id="toggleDebateBtn" class="btn btn-ghost btn-sm file-label" title="Tarafma-taraf debat">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="3" x2="12" y2="21"/><path d="M5 7h14"/><path d="M3 14h4l-2-5z"/><path d="M17 14h4l-2-5z"/></svg>
+                                <span>Debat</span>
+                            </button>
+                            <button type="button" id="toggleUnlockBtn" class="btn btn-ghost btn-sm file-label" title="Savolli qulf">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                                <span>Qulf</span>
+                            </button>
+                            <button type="button" id="togglePaidBtn" class="btn btn-ghost btn-sm file-label" title="Pullik post yaratish">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                                <span>Pullik</span>
+                            </button>
+                            <button type="button" id="toggleGoalBtn" class="btn btn-ghost btn-sm file-label" title="Maqsadli donat qo'shish">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+                                <span>Maqsad</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Yutuqli Viktorina tuzuvchi -->
+                    <div id="quizBuilder" class="verify-box hidden">
+                        <strong class="builder-title">Yutuqli Viktorina</strong>
+                        <input type="text" id="quizQuestionInput" maxlength="200" placeholder="Viktorina savoli (to'g'ri topganlarga Tanga beriladi)...">
+                        <input type="text" class="quiz-opt-input" maxlength="100" placeholder="1-variant (A)">
+                        <input type="text" class="quiz-opt-input" maxlength="100" placeholder="2-variant (B)">
+                        <input type="text" class="quiz-opt-input" maxlength="100" placeholder="3-variant (C, ixtiyoriy)">
+                        <input type="text" class="quiz-opt-input" maxlength="100" placeholder="4-variant (D, ixtiyoriy)">
+                        <div class="schedule-row" style="margin-top:4px;">
+                            <select id="quizAnswerIdx" class="lang-select" aria-label="To'g'ri javob">
+                                <option value="0">To'g'ri javob: A (1)</option>
+                                <option value="1">To'g'ri javob: B (2)</option>
+                                <option value="2">To'g'ri javob: C (3)</option>
+                                <option value="3">To'g'ri javob: D (4)</option>
+                            </select>
+                            <input type="number" id="quizRewardCoinsInput" min="0" max="500" value="10" style="width:120px;" placeholder="Tanga mukofoti">
+                        </div>
+                    </div>
+
+                    <!-- So'rovnoma tuzuvchi -->
+                    <div id="pollBuilder" class="verify-box hidden">
+                        <strong class="builder-title">So'rovnoma</strong>
+                        <input type="text" id="pollQuestionInput" maxlength="200" placeholder="So'rovnoma savoli...">
+                        <input type="text" class="poll-opt-input" maxlength="100" placeholder="1-variant">
+                        <input type="text" class="poll-opt-input" maxlength="100" placeholder="2-variant">
+                        <input type="text" class="poll-opt-input" maxlength="100" placeholder="3-variant (ixtiyoriy)">
+                        <input type="text" class="poll-opt-input" maxlength="100" placeholder="4-variant (ixtiyoriy)">
+                    </div>
+
+                    <!-- Post Ip (Thread seriyasi) tuzuvchi -->
+                    <div id="threadBuilder" class="verify-box hidden">
+                        <strong class="builder-title">Post ipi davomi (2/N, 3/N...)</strong>
+                        <div id="threadPartsList" class="auth-form"></div>
+                        <button type="button" id="addThreadPartBtn" class="btn btn-secondary btn-xs">+ Yana qism qo'shish</button>
+                    </div>
+
+                    <!-- Tarafma-taraf Debat tuzuvchi -->
+                    <div id="debateBuilder" class="verify-box hidden">
+                        <strong class="builder-title">Tarafma-Taraf Debat</strong>
+                        <input type="text" id="debateTopicInput" maxlength="200" placeholder="Debat mavzusi...">
+                        <div class="schedule-row" style="margin-top:0;">
+                            <input type="text" id="debateSideAInput" maxlength="80" placeholder="A taraf (masalan: Ha / Qo'llayman)" style="flex:1;">
+                            <input type="text" id="debateSideBInput" maxlength="80" placeholder="B taraf (masalan: Yo'q / Qarshiman)" style="flex:1;">
+                        </div>
+                    </div>
+
+                    <!-- Savolli Qulf (Unlock with Answer) -->
+                    <div id="unlockBuilder" class="verify-box hidden">
+                        <strong class="builder-title">Savolli Qulf (Yashirin matn)</strong>
+                        <input type="text" id="unlockQuestionInput" maxlength="255" placeholder="Savol (masalan: Dasturlashda eng mashhur birinchi ibora?)">
+                        <input type="text" id="unlockAnswerInput" maxlength="100" placeholder="To'g'ri javob (masalan: hello world)">
+                        <textarea id="unlockSecretInput" rows="2" maxlength="1000" placeholder="To'g'ri javob yozilganda ochiladigan yashirin matn..."></textarea>
+                    </div>
+
+                    <!-- Pullik post (Pay-to-unlock) -->
+                    <div id="paidPostBuilder" class="verify-box hidden">
+                        <strong class="builder-title" style="display:inline-flex;align-items:center;gap:6px;"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Pullik Post (To'lovdan keyin ochiladi)</strong>
+                        <div class="schedule-row" style="margin-top:0;">
+                            <input type="number" id="postPriceInput" min="1000" max="5000000" step="1000" placeholder="Narxi (so'm, min 1 000)" style="flex:1;">
+                        </div>
+                        <input type="text" id="postTeaserInput" maxlength="280" placeholder="Bepul tizer (ixtiyoriy — qulflangan holda ko'rinadigan qisqa tavsif)">
+                    </div>
+
+                    <!-- Maqsadli Donat (Donation Goal) -->
+                    <div id="goalPostBuilder" class="verify-box hidden">
+                        <strong class="builder-title" style="display:inline-flex;align-items:center;gap:6px;"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg> Maqsadli Donat (Yig'im progressi)</strong>
+                        <div class="schedule-row" style="margin-top:0;">
+                            <input type="text" id="postGoalTitleInput" maxlength="120" placeholder="Maqsad nomi (masalan: Yangi studiya mikrofoni)" style="flex:2;">
+                            <input type="number" id="postGoalTargetInput" min="1000" max="50000000" step="1000" placeholder="Maqsad summasi (UZS)" style="flex:1;">
+                        </div>
+                    </div>
+
+                    <div class="composer-footer">
+                        <div class="composer-tools">
+                            <label class="btn btn-ghost btn-sm file-label" for="postImage" title="Rasm (max 4)">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                                <span>Rasm</span>
+                            </label>
+                            <input type="file" id="postImage" name="images" accept="image/jpeg,image/png,image/webp" multiple hidden>
+                            <label class="btn btn-ghost btn-sm file-label" for="postVideo" title="Video">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+                                <span>Video</span>
+                            </label>
+                            <input type="file" id="postVideo" name="video" accept="video/mp4,video/webm" hidden>
+                            <button type="button" id="recordAudioPostBtn" class="btn btn-ghost btn-sm file-label" title="Ovozli xabar">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                                <span>Ovoz</span>
+                            </button>
+                            <button type="button" id="togglePollBtn" class="btn btn-ghost btn-sm file-label" title="So'rovnoma">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                                <span>So'rovnoma</span>
+                            </button>
+                            <button type="button" id="toggleComposerMoreBtn" class="btn btn-ghost btn-sm file-label" title="Qo'shimcha post turlari va vaqt sozlamalari" aria-expanded="false">
+                                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                                <span>Qo'shimcha</span>
+                            </button>
+                        </div>
+                        <div class="composer-submit-group">
+                            <span id="charCount" class="muted char-count">0 / 2000</span>
+                            <button type="submit" id="publishBtn" class="btn btn-primary btn-sm">
+                                <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                                <span data-i18n="btn_publish">Ulashish</span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Postlar lentasi -->
+            <section id="feedList" class="feed-list" aria-live="polite"></section>
+
+            <div id="feedLoading" class="hidden"></div>
+            <div id="feedEmpty" class="hidden"></div>
+
+            <div class="load-more-wrap">
+                <button type="button" id="loadMoreBtn" class="btn btn-secondary hidden" data-i18n="btn_load_more">Ko'proq yuklash</button>
+            </div>
+        </div>
+
+        <aside class="feed-side-col">
+            <!-- Trendlar va Tavsiyalar -->
+            <section id="discoverCard" class="card discover-card hidden">
+                <div class="dropdown-header">
+                    <strong data-i18n="discover_title">Trendlar va Tavsiyalar</strong>
+                </div>
+                <div id="trendingTagsRow" class="trending-tags-row"></div>
+                <div id="suggestedUsersRow" class="suggested-users-row"></div>
+                <div class="side-quick-links" style="margin-top:6px;">
+                    <a href="clubs.html" class="side-quick-link">Klublar</a>
+                    <a href="spaces.html" class="side-quick-link">Xonalar</a>
+                    <a href="groups.html?kind=group" class="side-quick-link">Guruhlar</a>
+                    <a href="live.html" class="side-quick-link">Live</a>
+                </div>
+            </section>
+        </aside>
+    </main>
+
+    <!-- Story Studio yaratish va 9:16 Immersive Story ko'rish modali -->
+    <div id="storyModal" class="modal-backdrop hidden">
+        <div id="storyModalDialog" class="card modal-box story-modal-box">
+            <div id="storyStudioHeader" class="story-studio-header">
+                <div class="story-studio-title-group">
+                    <div class="story-studio-brand">
+                        <span class="brand-logo small"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17V7.4c0-.9.7-1.6 1.6-1.6.5 0 1 .2 1.3.7L12 12l4.1-5.5c.3-.5.8-.7 1.3-.7.9 0 1.6.7 1.6 1.6V17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                        <strong>Milo</strong>
+                    </div>
+                    <div class="story-studio-meta">
+                        <strong id="storyModalTitle"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Yangi Story</strong>
+                        <small>24 soat davomida ko'rinadi</small>
+                    </div>
+                </div>
+                <button type="button" id="closeStoryModalBtn" class="btn btn-ghost btn-xs icon-btn" aria-label="Yopish">
+                    <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <div id="storyViewerBody" class="story-viewer-shell hidden">
+                <button type="button" id="closeStoryViewerBtn" class="story-viewer-outer-close" aria-label="Yopish">
+                    <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+                <div id="storyCanvas" class="story-viewer-card">
+                    <div id="storyProgressBar" class="story-progress-bar"></div>
+                    <div class="story-viewer-top">
+                        <div class="story-viewer-author">
+                            <span id="storyViewerAvatarSlot"></span>
+                            <div class="story-viewer-author-meta">
+                                <strong id="storyViewerAuthor">@username</strong>
+                                <span id="storyViewerTime">hozir</span>
+                            </div>
+                        </div>
+                        <div class="story-viewer-top-actions">
+                            <button type="button" id="storyPauseBtn" class="story-viewer-icon-btn" title="To'xtatish / Davom ettirish" aria-label="To'xtatish"></button>
+                            <button type="button" id="deleteStoryBtn" class="story-viewer-icon-btn hidden" title="Story ni o'chirish" aria-label="O'chirish"></button>
+                        </div>
+                    </div>
+
+                    <img id="storyViewerImg" class="story-viewer-media hidden" alt="Story rasmi">
+                    <p id="storyViewerText" class="story-viewer-caption"></p>
+
+                    <button type="button" id="storyPrevBtn" class="story-nav-arrow prev" aria-label="Oldingi story">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+                    </button>
+                    <button type="button" id="storyNextBtn" class="story-nav-arrow next" aria-label="Keyingi story">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+
+                    <div class="story-viewer-bottom">
+                        <div class="story-viewer-stats-row">
+                            <span id="storyViewsCount" class="story-views-pill">0</span>
+                        </div>
+                        <form id="storyReplyForm" class="story-reply-bar">
+                            <input type="text" id="storyReplyInput" maxlength="400" placeholder="Javob yozish..." autocomplete="off">
+                            <button type="button" id="storyQuickHeartBtn" class="story-viewer-icon-btn" title="Yoqtirish yuborish" aria-label="Yoqtirish">
+                                <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                            </button>
+                            <button type="submit" class="story-viewer-icon-btn" title="Javob yuborish" aria-label="Yuborish">
+                                <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <form id="storyCreateForm" class="story-studio-grid hidden">
+                <div id="storyPreviewFrame" class="story-preview-frame">
+                    <div class="story-preview-bars"><span></span><span></span><span></span></div>
+                    <img id="storyPreviewImg" class="story-preview-img hidden" alt="Story ko'rinishi">
+                    <video id="storyCameraVideo" class="story-preview-video hidden" autoplay playsinline muted></video>
+                    <p id="storyPreviewCaption" class="story-preview-caption"></p>
+                    <div id="storyCameraShutterBar" class="story-camera-shutter-bar hidden">
+                        <button type="button" id="storySnapPhotoBtn" class="btn btn-primary btn-xs">Suratga olish</button>
+                        <button type="button" id="storyCancelCamBtn" class="btn btn-secondary btn-xs">Bekor qilish</button>
+                    </div>
+                    <span id="storyPreviewBadge" class="story-preview-pill">
+                        <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        Preview
+                    </span>
+                </div>
+
+                <div class="story-studio-controls">
+                    <div class="story-media-tiles">
+                        <label class="story-media-tile" for="storyImageInput">
+                            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                            <span>Rasm</span>
+                        </label>
+                        <label class="story-media-tile" for="storyVideoInput">
+                            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+                            <span>Video</span>
+                        </label>
+                        <button type="button" id="storyCameraBtn" class="story-media-tile">
+                            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                            <span>Kamera</span>
+                        </button>
+                    </div>
+                    <input type="file" id="storyImageInput" accept="image/jpeg,image/png,image/webp" hidden>
+                    <input type="file" id="storyVideoInput" accept="video/mp4,video/webm" hidden>
+                    <input type="color" id="storyColorInput" value="#1d61f2" hidden>
+
+                    <div>
+                        <label class="story-control-label" for="storyTextInput">
+                            <span>Matn qo'shish</span>
+                            <button type="button" id="storyClearMediaBtn" class="btn btn-ghost btn-xs hidden">Rasmni olish</button>
+                        </label>
+                        <div class="story-text-box-wrap">
+                            <textarea id="storyTextInput" rows="2" maxlength="200" placeholder="Nima haqida hikoya qilmoqchisiz?"></textarea>
+                        </div>
+                        <div class="story-control-label" style="margin-top:4px; margin-bottom:0;">
+                            <span class="muted" style="font-weight:500;">24 soatlik hikoya</span>
+                            <span id="storyCharCount" class="muted">0/200</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <span class="story-control-label">Fon rangi</span>
+                        <div id="storyColorSwatches" class="story-swatch-row">
+                            <button type="button" class="story-swatch-btn" data-color="#ffffff" style="background:#ffffff;" aria-label="Oq"></button>
+                            <button type="button" class="story-swatch-btn" data-color="#0f172a" style="background:#0f172a;" aria-label="To'q"></button>
+                            <button type="button" class="story-swatch-btn active" data-color="#1d61f2" style="background:#1d61f2;" aria-label="Ko'k"></button>
+                            <button type="button" class="story-swatch-btn" data-color="#7c3aed" style="background:#7c3aed;" aria-label="Binafsha"></button>
+                            <button type="button" class="story-swatch-btn" data-color="#ec4899" style="background:#ec4899;" aria-label="Pushti"></button>
+                            <button type="button" class="story-swatch-btn" data-color="#f97316" style="background:#f97316;" aria-label="Zarg'aldoq"></button>
+                            <button type="button" class="story-swatch-btn" data-color="#eab308" style="background:#eab308;" aria-label="Sariq"></button>
+                            <button type="button" class="story-swatch-btn" data-color="#10b981" style="background:#10b981;" aria-label="Yashil"></button>
+                            <button type="button" class="story-swatch-btn" data-color="#4f46e5" data-grad="linear-gradient(135deg,#2563eb,#ec4899,#f59e0b)" style="background:linear-gradient(135deg,#2563eb,#ec4899,#f59e0b);" aria-label="Gradient"></button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <span class="story-control-label">Matn uslubi</span>
+                        <div id="storyStylePills" class="story-style-pills">
+                            <button type="button" class="story-style-pill active" data-style="normal">Oddiy</button>
+                            <button type="button" class="story-style-pill" data-style="bold"><strong>Qalin</strong></button>
+                            <button type="button" class="story-style-pill" data-style="italic"><em>Italic</em></button>
+                            <button type="button" class="story-style-pill" data-style="gradient">Gradient</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="story-control-label" for="storyVisibilitySelect">Kimlar ko'rsin</label>
+                        <select id="storyVisibilitySelect" class="lang-select" style="width:100%;">
+                            <option value="public">Hammaga (Ko'k halqa)</option>
+                            <option value="close_friends">Faqat Yaqin do'stlar (Yashil halqa)</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" id="storyPublishBtn" class="btn btn-primary btn-block">
+                        <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                        <span>Story joylash</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Mobil Bottom Navigation Bar -->
+    <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Mobil navigatsiya">
+        <a href="index.html" class="mobile-bottom-item active">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+            <span data-i18n="nav_feed">Lenta</span>
+        </a>
+        <a href="groups.html?kind=group" class="mobile-bottom-item">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span data-i18n="nav_groups">Guruhlar</span>
+        </a>
+        <button type="button" id="mobileComposeShortcutBtn" class="mobile-bottom-item mobile-nav-compose-btn" aria-label="Yangi post yaratish">
+            <span class="mobile-nav-compose-circle">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </span>
+        </button>
+        <a href="messages.html" class="mobile-bottom-item">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span id="mobileNavDmBadge" class="mobile-bottom-badge hidden">0</span>
+            <span data-i18n="nav_messages">Xabarlar</span>
+        </a>
+        <a href="profile.html" class="mobile-bottom-item">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span>Profil</span>
+        </a>
+    </nav>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="i18n.js?v=48"></script>
+    <script src="subtext_v7.js?v=48"></script>
+    <script src="payments_v9.js?v=48"></script>
+    <script src="app.js?v=48"></script>
+</body>
+</html>

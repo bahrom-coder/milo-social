@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0B0E14">
+    <title>Kirish — Milo</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css?v=48">
+</head>
+<body data-page="login">
+    <div class="auth-theme-bar">
+        <select id="langSelect" class="lang-select" aria-label="Til">
+            <option value="uz">UZ — O'zbek</option>
+            <option value="ru">RU — Русский</option>
+            <option value="en">EN — English</option>
+            <option value="tr">TR — Türkçe</option>
+            <option value="kk">KK — Қазақша</option>
+            <option value="ky">KY — Кыргызча</option>
+            <option value="tg">TG — Тоҷикӣ</option>
+            <option value="az">AZ — Azəri</option>
+            <option value="de">DE — Deutsch</option>
+            <option value="fr">FR — Français</option>
+            <option value="es">ES — Español</option>
+            <option value="ar">AR — العربية</option>
+            <option value="ko">KO — 한국어</option>
+        </select>
+        <button type="button" id="themeToggleBtn" class="btn btn-ghost btn-sm icon-btn" aria-label="Mavzuni almashtirish">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+    </div>
+
+    <main class="auth-wrapper">
+        <section class="card auth-card">
+            <div class="auth-brand">
+                <span class="brand-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17V7.4c0-.9.7-1.6 1.6-1.6.5 0 1 .2 1.3.7L12 12l4.1-5.5c.3-.5.8-.7 1.3-.7.9 0 1.6.7 1.6 1.6V17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <h1>Milo</h1>
+                <p class="muted" data-i18n="brand_subtitle">Do'stlar bilan fikr va lahzalarni ulashing</p>
+                <span class="auth-tagline">Muloqot va hamjamiyat maydoni</span>
+            </div>
+
+            <div class="tabs" role="tablist">
+                <button type="button" class="tab-btn active" data-tab="login" aria-selected="true" data-i18n="tab_login">Kirish</button>
+                <button type="button" class="tab-btn" data-tab="register" aria-selected="false" data-i18n="tab_register">Ro'yxatdan o'tish</button>
+            </div>
+
+            <div id="authAlert" class="alert hidden" role="alert"></div>
+
+            <!-- Kirish formasi -->
+            <form id="loginForm" class="auth-form" novalidate>
+                <div class="auth-method-row">
+                    <button type="button" id="loginModePassBtn" class="auth-method-pill active"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Parol bilan</button>
+                    <button type="button" id="loginModeSmsBtn" class="auth-method-pill"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg> SMS kod bilan</button>
+                </div>
+
+                <div id="loginPasswordFields" class="auth-form">
+                    <div class="field">
+                        <label for="loginInput">Username, Email yoki Telefon</label>
+                        <input type="text" id="loginInput" name="login" autocomplete="username" placeholder="ali_dev, ali@mail.uz yoki +998901234567" required>
+                    </div>
+                    <div class="field">
+                        <label for="loginPassword">Parol</label>
+                        <input type="password" id="loginPassword" name="password" autocomplete="current-password" placeholder="••••••••" required>
+                    </div>
+                </div>
+
+                <div id="loginSmsFields" class="auth-form hidden">
+                    <div class="field">
+                        <label for="loginSmsPhone">Telefon raqami</label>
+                        <div class="input-action-row">
+                            <input type="tel" id="loginSmsPhone" autocomplete="tel" placeholder="+998 90 123 45 67">
+                            <button type="button" id="sendLoginSmsBtn" class="btn btn-secondary btn-sm">SMS kod olish</button>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="loginSmsCode">SMS tasdiqlash kodi</label>
+                        <input type="text" id="loginSmsCode" inputmode="numeric" maxlength="6" placeholder="6 xonali kod">
+                    </div>
+                </div>
+
+                <button type="submit" id="loginBtn" class="btn btn-primary btn-block" data-i18n="btn_login">Kirish</button>
+                <button type="button" id="forgotOpenBtn" class="btn btn-ghost btn-sm" data-i18n="btn_forgot">Parolni unutdingizmi?</button>
+            </form>
+
+            <!-- 2FA tasdiqlash formasi -->
+            <form id="twoFactorForm" class="auth-form hidden" novalidate>
+                <div class="field">
+                    <label for="twoFactorCode">2FA 6 xonali kod</label>
+                    <input type="text" id="twoFactorCode" maxlength="6" placeholder="123456" required>
+                </div>
+                <button type="submit" id="verify2faBtn" class="btn btn-primary btn-block">Tasdiqlash</button>
+                <button type="button" id="cancel2faBtn" class="btn btn-ghost btn-sm">Orqaga</button>
+            </form>
+
+            <!-- Ro'yxatdan o'tish formasi -->
+            <form id="registerForm" class="auth-form hidden" novalidate>
+                <div class="auth-method-row">
+                    <button type="button" id="regMethodPhoneBtn" class="auth-method-pill active"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg> Telefon (SMS)</button>
+                    <button type="button" id="regMethodEmailBtn" class="auth-method-pill"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg> Email</button>
+                </div>
+
+                <div class="field">
+                    <label for="regUsername">Username</label>
+                    <input type="text" id="regUsername" name="username" autocomplete="username" placeholder="ali_dev (3-30 belgi)" minlength="3" maxlength="30" required>
+                    <small class="hint">Faqat lotin harflari, raqamlar va _ belgisi</small>
+                </div>
+
+                <div id="regPhoneFields" class="auth-form">
+                    <div class="field">
+                        <label for="regPhone">Telefon raqami</label>
+                        <div class="input-action-row">
+                            <input type="tel" id="regPhone" autocomplete="tel" placeholder="+998 90 123 45 67">
+                            <button type="button" id="sendRegSmsBtn" class="btn btn-secondary btn-sm">SMS kod olish</button>
+                        </div>
+                        <small class="hint">O'zbekiston raqami uchun 901234567 yoki +998901234567 kiriting</small>
+                    </div>
+                    <div class="field">
+                        <label id="regSmsCodeLabel" for="regSmsCode">SMS tasdiqlash kodi (ixtiyoriy)</label>
+                        <input type="text" id="regSmsCode" inputmode="numeric" maxlength="6" placeholder="API-siz bo'sh qoldirish mumkin">
+                        <small id="regSmsModeHint" class="hint">API-siz rejim: kod kiritmasdan ham ro'yxatdan o'tish mumkin</small>
+                    </div>
+                </div>
+
+                <div id="regEmailFields" class="field hidden">
+                    <label for="regEmail">Email</label>
+                    <input type="email" id="regEmail" name="email" autocomplete="email" placeholder="ali@mail.uz">
+                </div>
+
+                <div class="field">
+                    <label for="regPassword">Parol</label>
+                    <input type="password" id="regPassword" name="password" autocomplete="new-password" placeholder="Kamida 6 ta belgi" minlength="6" maxlength="128" required>
+                </div>
+                <button type="submit" id="registerBtn" class="btn btn-primary btn-block">Ro'yxatdan o'tish</button>
+            </form>
+
+            <!-- Parolni tiklash formasi -->
+            <form id="forgotForm" class="auth-form hidden" novalidate>
+                <div class="field">
+                    <label for="forgotEmail">Ro'yxatdan o'tgan Email yoki Telefon raqami</label>
+                    <input type="text" id="forgotEmail" placeholder="ali@mail.uz yoki +998901234567" required>
+                </div>
+                <button type="button" id="sendResetCodeBtn" class="btn btn-secondary btn-block">6 xonali kod yuborish</button>
+
+                <div id="resetStep2" class="auth-form hidden">
+                    <div class="field">
+                        <label for="resetCode">6 xonali kod</label>
+                        <input type="text" id="resetCode" inputmode="numeric" maxlength="6" placeholder="123456" required>
+                    </div>
+                    <div class="field">
+                        <label for="resetNewPass">Yangi parol</label>
+                        <input type="password" id="resetNewPass" minlength="6" placeholder="Kamida 6 ta belgi" required>
+                    </div>
+                    <button type="submit" id="confirmResetBtn" class="btn btn-primary btn-block">Parolni yangilash</button>
+                </div>
+                <button type="button" id="backToLoginBtn" class="btn btn-ghost btn-sm">Kirishga qaytish</button>
+            </form>
+        </section>
+    </main>
+
+    <script src="i18n.js?v=48"></script>
+    <script src="app.js?v=48"></script>
+</body>
+</html>

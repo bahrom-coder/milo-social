@@ -1,0 +1,35 @@
+# Papka tarkibini ko'rishni (Directory Listing) o'chirish
+Options -Indexes
+
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Apache CGI / PHP-FPM / FastCGI da Authorization header PHP ga yetib borishi uchun
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # uploads/ va assets/ papkalari ichida har qanday PHP yoki skript fayllarga murojaatni bloklash
+    RewriteRule ^uploads/.*\.(php[0-9]?|phtml|phar|pl|py|cgi|sh|jsp|asp|aspx)$ - [F,L,NC]
+    RewriteRule ^assets/.*\.(php[0-9]?|phtml|phar|pl|py|cgi|sh|jsp|asp|aspx)$ - [F,L,NC]
+</IfModule>
+
+# Yashirin va tizim fayllarini (.htaccess, .env, .sql, .git, config.local.php) bloklash
+<FilesMatch "(^\.|^(config\.local\.php|schema\.sql)$|\.(sql|log|bak|ini|sh|env)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Asosiy xavfsizlik HTTP sarlavhalari
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), payment=(), usb=(), camera=(self), microphone=(self)"
+</IfModule>

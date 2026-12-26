@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0B0E14">
+    <title>Xabarlar — Milo</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css?v=48">
+</head>
+<body data-page="messages" class="has-mobile-bottom-nav">
+    <header class="topbar">
+        <div class="container container-wide topbar-inner">
+            <a href="index.html" class="topbar-brand">
+                <span class="brand-logo small"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17V7.4c0-.9.7-1.6 1.6-1.6.5 0 1 .2 1.3.7L12 12l4.1-5.5c.3-.5.8-.7 1.3-.7.9 0 1.6.7 1.6 1.6V17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span class="brand-text">Milo</span>
+            </a>
+            <div class="search-box">
+                <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+                <input type="search" id="searchInput" placeholder="Foydalanuvchi qidirish..." autocomplete="off">
+                <div id="searchResults" class="card dropdown-panel hidden"></div>
+            </div>
+            <div class="topbar-actions">
+                <a href="admin.html" id="adminLink" class="btn btn-ghost btn-sm admin-nav-pill hidden" title="Admin panel"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin</span></a>
+                <button type="button" id="walletNavBtn" class="btn btn-ghost btn-sm wallet-pill-btn" title="Hamyon (Payme / Click)"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h4"/></svg><span>0 so'm</span></button>
+                <select id="langSelect" class="lang-select" aria-label="Til">
+                    <option value="uz">UZ — O'zbek</option>
+                    <option value="ru">RU — Русский</option>
+                    <option value="en">EN — English</option>
+                    <option value="tr">TR — Türkçe</option>
+                    <option value="kk">KK — Қазақша</option>
+                    <option value="ky">KY — Кыргызча</option>
+                    <option value="tg">TG — Тоҷикӣ</option>
+                    <option value="az">AZ — Azəri</option>
+                    <option value="de">DE — Deutsch</option>
+                    <option value="fr">FR — Français</option>
+                    <option value="es">ES — Español</option>
+                    <option value="ar">AR — العربية</option>
+                    <option value="ko">KO — 한국어</option>
+                </select>
+                <button type="button" id="themeToggleBtn" class="btn btn-ghost btn-sm icon-btn" aria-label="Mavzuni almashtirish"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+                <a href="profile.html" id="currentUserLink" class="user-badge">@profil</a>
+                <button type="button" id="logoutBtn" class="btn btn-ghost btn-sm" data-i18n="nav_logout">Chiqish</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container container-wide app-shell app-shell-wide">
+        <aside class="nav-rail" aria-label="Asosiy navigatsiya">
+            <nav class="card nav-rail-card">
+                <a href="index.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+                    <span class="nav-label">Lenta</span>
+                </a>
+                <a href="reels.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4"/><line x1="2" y1="8" x2="22" y2="8"/><polygon points="10 12 16 15 10 18 10 12"/></svg>
+                    <span class="nav-label">Reels</span>
+                </a>
+                <a href="clubs.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V10"/><path d="M19 21V10"/><path d="M9 21V10"/><path d="M15 21V10"/><polygon points="12 3 2 9 22 9"/></svg>
+                    <span class="nav-label" data-i18n="nav_clubs">Klublar</span>
+                </a>
+                <a href="spaces.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                    <span class="nav-label" data-i18n="nav_spaces">Xonalar</span>
+                </a>
+                <a href="watch.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><polygon points="10 8 15 11 10 14 10 8"/></svg>
+                    <span class="nav-label">Watch</span>
+                </a>
+                <a href="groups.html?kind=group" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <span class="nav-label" data-i18n="nav_groups">Guruhlar</span>
+                </a>
+                <a href="groups.html?kind=channel" class="nav-rail-link nav-rail-desktop-only">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/></svg>
+                    <span class="nav-label" data-i18n="nav_channels">Kanallar</span>
+                </a>
+                <a href="live.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+                    <span class="nav-label" data-i18n="nav_live">Live</span>
+                </a>
+                <a href="leaderboard.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                    <span class="nav-label">Reyting</span>
+                </a>
+                <a href="messages.html" class="nav-rail-link nav-rail-desktop-only active">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    <span class="nav-label">Xabarlar</span>
+                </a>
+            </nav>
+        </aside>
+
+        <div class="chat-layout">
+            <section class="card chat-sidebar">
+                <div class="dropdown-header">
+                    <strong>Suhbatlar</strong>
+                </div>
+                <div class="chat-sidebar-search">
+                    <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" id="convSearchInput" placeholder="Suhbat qidirish..." autocomplete="off">
+                </div>
+                <div id="chatFoldersBar" class="chat-folders-bar" role="tablist">
+                    <button type="button" class="chat-folder-pill active" data-folder="all">Barchasi</button>
+                    <button type="button" class="chat-folder-pill" data-folder="unread">O'qilmagan</button>
+                    <button type="button" class="chat-folder-pill" data-folder="archived">Arxiv</button>
+                </div>
+                <div id="conversationsList" class="conversations-list"></div>
+            </section>
+
+            <section class="card chat-thread">
+                <div id="chatHeader" class="chat-header chat-header-row">
+                    <div class="chat-header-left">
+                        <button type="button" id="chatMobileBackBtn" class="btn btn-ghost btn-sm chat-mobile-back" aria-label="Suhbatlarga qaytish">
+                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                        </button>
+                        <div>
+                            <strong id="chatPartnerName" data-i18n="chat_select">Suhbatni tanlang</strong>
+                            <div id="chatPartnerStatus" class="muted" style="font-size:0.78rem"></div>
+                        </div>
+                    </div>
+                    <div id="chatCallActions" class="topbar-actions hidden">
+                        <button type="button" id="chatArchiveToggleBtn" class="btn btn-ghost btn-xs" title="Arxivga olish / chiqarish">Arxiv</button>
+                        <a href="call.html" id="chatAudioCallBtn" class="btn btn-secondary btn-xs" title="Audio qo'ng'iroq">Audio</a>
+                        <a href="call.html" id="chatVideoCallBtn" class="btn btn-secondary btn-xs" title="Video qo'ng'iroq">Video</a>
+                    </div>
+                </div>
+                <div id="chatPinnedBar" class="chat-pinned-bar hidden">
+                    <span id="chatPinnedText" class="chat-pinned-snippet"></span>
+                    <button type="button" id="chatUnpinBtn" class="btn btn-ghost btn-xs">Uzish</button>
+                </div>
+                <div id="chatMessages" class="chat-messages">
+                    <p class="muted status-box">Chap tomondan suhbat tanlang yoki qidiruvdan foydalanuvchi oching.</p>
+                </div>
+                <div id="chatReplyBanner" class="chat-reply-banner hidden">
+                    <span id="chatReplyText" class="muted"></span>
+                    <button type="button" id="cancelChatReplyBtn" class="btn btn-ghost btn-xs">&times;</button>
+                </div>
+                <form id="chatForm" class="chat-form hidden" style="position:relative;">
+                    <div id="chatStickerHost" style="position:relative;">
+                        <button type="button" id="chatStickerBtn" class="btn btn-ghost btn-sm icon-btn" title="Stiker yuborish" aria-label="Stiker">
+                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                        </button>
+                    </div>
+                    <label class="btn btn-ghost btn-sm icon-btn" for="chatImageInput" title="Rasm yuborish" aria-label="Rasm">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    </label>
+                    <input type="file" id="chatImageInput" accept="image/jpeg,image/png,image/webp" hidden>
+                    <label class="btn btn-ghost btn-sm icon-btn" for="chatDocInput" title="Hujjat yuborish (PDF, DOCX, ZIP)" aria-label="Hujjat">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                    </label>
+                    <input type="file" id="chatDocInput" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.txt,.csv,.jpg,.jpeg,.png,.webp" hidden>
+                    <button type="button" id="chatVideoNoteBtn" class="btn btn-ghost btn-sm icon-btn" title="Dumaloq video xabar" aria-label="Video xabar">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
+                    </button>
+                    <button type="button" id="chatRecordBtn" class="btn btn-ghost btn-sm icon-btn" title="Ovozli xabar" aria-label="Ovozli xabar">
+                        <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                    </button>
+                    <select id="chatTtlSelect" class="lang-select" title="O'chish taymeri" aria-label="O'chish taymeri" style="padding:4px 6px;">
+                        <option value="0">∞</option>
+                        <option value="30">30s</option>
+                        <option value="300">5m</option>
+                        <option value="3600">1s</option>
+                        <option value="86400">24s</option>
+                    </select>
+                    <input type="text" id="chatInput" maxlength="2000" placeholder="Xabar yozing...">
+                    <button type="submit" id="chatSendBtn" class="btn btn-primary btn-sm" data-i18n="btn_send">Yuborish</button>
+                </form>
+            </section>
+        </div>
+    </main>
+
+    <!-- Dumaloq Video Xabar Modali -->
+    <div id="videoNoteModal" class="modal-backdrop hidden">
+        <div class="card modal-box" style="max-width:340px; text-align:center;">
+            <div class="dropdown-header" style="margin-bottom:12px;">
+                <strong>Dumaloq Video Xabar</strong>
+                <button type="button" id="closeVideoNoteBtn" class="btn btn-ghost btn-xs">&times;</button>
+            </div>
+            <div class="chat-circle-rec">
+                <video id="videoNotePreviewEl" autoplay muted playsinline></video>
+            </div>
+            <div id="videoNoteTimerText" class="muted" style="margin-bottom:12px; font-size:0.86rem;">Kamera tayyorlanmoqda...</div>
+            <div style="display:flex; justify-content:center; gap:8px;">
+                <button type="button" id="videoNoteToggleBtn" class="btn btn-danger btn-sm">Yozishni boshlash</button>
+                <button type="button" id="videoNoteSendBtn" class="btn btn-primary btn-sm hidden">Yuborish</button>
+            </div>
+        </div>
+    </div>
+
+    <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Mobil navigatsiya">
+        <a href="index.html" class="mobile-bottom-item"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg><span>Lenta</span></a>
+        <a href="reels.html" class="mobile-bottom-item"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4"/><line x1="2" y1="8" x2="22" y2="8"/><polygon points="10 12 16 15 10 18 10 12"/></svg><span>Reels</span></a>
+        <a href="live.html" class="mobile-bottom-item"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span>Live</span></a>
+        <a href="messages.html" class="mobile-bottom-item active"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span id="mobileNavDmBadge" class="mobile-bottom-badge hidden">0</span><span>Xabarlar</span></a>
+        <a href="profile.html" class="mobile-bottom-item"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Profil</span></a>
+    </nav>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="i18n.js?v=48"></script>
+    <script src="subtext_v7.js?v=48"></script>
+    <script src="payments_v9.js?v=48"></script>
+    <script src="app.js?v=48"></script>
+</body>
+</html>
