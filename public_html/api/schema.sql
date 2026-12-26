@@ -572,6 +572,11 @@ CREATE TABLE IF NOT EXISTS `chat_groups` (
     `invite_token` VARCHAR(32) NULL DEFAULT NULL,
     `is_verified` TINYINT(1) NOT NULL DEFAULT 0,
     `is_frozen` TINYINT(1) NOT NULL DEFAULT 0,
+    `is_private` TINYINT(1) NOT NULL DEFAULT 0,
+    `slow_mode_sec` INT UNSIGNED NOT NULL DEFAULT 0,
+    `rules_text` TEXT NULL DEFAULT NULL,
+    `avatar_path` VARCHAR(255) NULL DEFAULT NULL,
+    `banned_words` VARCHAR(500) NULL DEFAULT NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_cg_kind` (`kind`, `id`),
@@ -583,6 +588,8 @@ CREATE TABLE IF NOT EXISTS `chat_group_members` (
     `user_id` INT UNSIGNED NOT NULL,
     `role` ENUM('owner', 'admin', 'member') NOT NULL DEFAULT 'member',
     `is_muted` TINYINT(1) NOT NULL DEFAULT 0,
+    `can_send_messages` TINYINT(1) NOT NULL DEFAULT 1,
+    `muted_until` DATETIME NULL DEFAULT NULL,
     `joined_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`group_id`, `user_id`),
     CONSTRAINT `fk_cgm_group` FOREIGN KEY (`group_id`) REFERENCES `chat_groups` (`id`) ON DELETE CASCADE,
@@ -602,6 +609,8 @@ CREATE TABLE IF NOT EXISTS `chat_group_messages` (
     `forwarded_from_username` VARCHAR(40) NULL DEFAULT NULL,
     `is_pinned` TINYINT(1) NOT NULL DEFAULT 0,
     `poll_json` TEXT NULL DEFAULT NULL,
+    `views_count` INT UNSIGNED NOT NULL DEFAULT 0,
+    `is_edited` TINYINT(1) NOT NULL DEFAULT 0,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_cgmsg_group` (`group_id`, `id`),
@@ -1386,4 +1395,59 @@ CREATE TABLE IF NOT EXISTS `chat_group_poll_votes` (
     UNIQUE KEY `uq_cgpv_msg_user` (`message_id`, `user_id`),
     CONSTRAINT `fk_cgpv_msg` FOREIGN KEY (`message_id`) REFERENCES `chat_group_messages` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_cgpv_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 36. Guruh/kanal qo'shilish so'rovlari (yopiq guruh/kanallar)
+CREATE TABLE IF NOT EXISTS `chat_group_join_requests` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `group_id` INT UNSIGNED NOT NULL,
+    `user_id` INT UNSIGNED NOT NULL,
+    `status` ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+    `note` VARCHAR(200) NULL DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_cgjr_grp_user` (`group_id`, `user_id`),
+    KEY `idx_cgjr_status` (`group_id`, `status`),
+    CONSTRAINT `fk_cgjr_group` FOREIGN KEY (`group_id`) REFERENCES `chat_groups` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_cgjr_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 37. Guruh/kanalda bloklangan foydalanuvchilar
+CREATE TABLE IF NOT EXISTS `chat_group_bans` (
+    `group_id` INT UNSIGNED NOT NULL,
+    `user_id` INT UNSIGNED NOT NULL,
+    `banned_by` INT UNSIGNED NULL DEFAULT NULL,
+    `reason` VARCHAR(240) NULL DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`group_id`, `user_id`),
+    CONSTRAINT `fk_cgb_group` FOREIGN KEY (`group_id`) REFERENCES `chat_groups` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_cgb_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 38. Guruh/kanal admin harakatlari jurnali
+CREATE TABLE IF NOT EXISTS `chat_group_logs` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `group_id` INT UNSIGNED NOT NULL,
+    `actor_id` INT UNSIGNED NOT NULL,
+    `action_type` VARCHAR(48) NOT NULL,
+    `target_user_id` INT UNSIGNED NULL DEFAULT NULL,
+    `details` VARCHAR(255) NULL DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_cgl_group` (`group_id`, `id`),
+    CONSTRAINT `fk_cgl_group` FOREIGN KEY (`group_id`) REFERENCES `chat_groups` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_cgl_actor` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 39. Guruh va kanal xabarlariga emoji reaksiyalar
+CREATE TABLE IF NOT EXISTS `chat_group_reactions` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `message_id` INT UNSIGNED NOT NULL,
+    `user_id` INT UNSIGNED NOT NULL,
+    `emoji` VARCHAR(16) NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_cgre_msg_user` (`message_id`, `user_id`),
+    CONSTRAINT `fk_cgre_msg` FOREIGN KEY (`message_id`) REFERENCES `chat_group_messages` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_cgre_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

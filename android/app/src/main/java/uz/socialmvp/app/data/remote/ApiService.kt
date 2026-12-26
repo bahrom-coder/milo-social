@@ -640,6 +640,48 @@ interface ApiService {
         @Body request: GroupDeleteMessageRequest
     ): BaseResponse
 
+    @GET("api/groups.php")
+    suspend fun getGroupJoinRequests(
+        @Query("action") action: String = "join_requests",
+        @Query("group_id") groupId: Int
+    ): GroupJoinRequestsResponse
+
+    @POST("api/groups.php")
+    suspend fun reviewGroupJoinRequest(
+        @Query("action") action: String = "review_join_request",
+        @Body request: GroupReviewJoinRequest
+    ): BaseResponse
+
+    @GET("api/groups.php")
+    suspend fun getGroupBans(
+        @Query("action") action: String = "bans",
+        @Query("group_id") groupId: Int
+    ): GroupBansResponse
+
+    @GET("api/groups.php")
+    suspend fun getGroupStats(
+        @Query("action") action: String = "stats",
+        @Query("group_id") groupId: Int
+    ): GroupStatsResponse
+
+    @POST("api/groups.php")
+    suspend fun addGroupMemberByUsername(
+        @Query("action") action: String = "add_member",
+        @Body request: GroupAddMemberRequest
+    ): BaseResponse
+
+    @POST("api/groups.php")
+    suspend fun editGroupMessage(
+        @Query("action") action: String = "edit_message",
+        @Body request: GroupEditMessageRequest
+    ): BaseResponse
+
+    @POST("api/groups.php")
+    suspend fun reactGroupMessage(
+        @Query("action") action: String = "react",
+        @Body request: GroupReactRequest
+    ): GroupReactResponse
+
     // --- v6.0: Context Notes, Analytics, Audio Spaces ---
     @POST("api/notes.php")
     suspend fun createNote(
@@ -974,6 +1016,18 @@ interface ApiService {
         @Query("action") action: String = "create_official_group",
         @Body request: AdminCreateOfficialGroupRequest
     ): GroupCreateResponse
+
+    @GET("api/admin.php")
+    suspend fun getAdminGroupOverview(
+        @Query("action") action: String = "group_overview",
+        @Query("group_id") groupId: Int
+    ): AdminGroupOverviewResponse
+
+    @POST("api/admin.php")
+    suspend fun adminUpdateGroupSettings(
+        @Query("action") action: String = "update_group_admin_settings",
+        @Body request: AdminUpdateGroupSettingsRequest
+    ): BaseResponse
 
     @POST("api/admin.php")
     suspend fun adminCancelPayment(

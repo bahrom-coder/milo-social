@@ -1,4 +1,4 @@
-const CACHE_NAME = 'milo-shell-v59-p2p-groups-audio-dnd';
+const CACHE_NAME = 'milo-shell-v60-group-admin-pro';
 const SHELL_ASSETS = [
     './',
     './login.html',

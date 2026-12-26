@@ -71,6 +71,9 @@ try {
             case 'group_messages':
                 handleAdminListGroupMessages($pdo);
                 break;
+            case 'group_overview':
+                handleAdminGroupOverview($pdo);
+                break;
             case 'settings':
                 jsonResponse([
                     'success'             => true,
@@ -150,6 +153,9 @@ try {
             break;
         case 'create_official_group':
             handleAdminCreateOfficialGroup($pdo, $adminId, $input);
+            break;
+        case 'update_group_admin_settings':
+            handleAdminUpdateGroupSettings($pdo, $adminId, $input);
             break;
         case 'approve_payment':
             handleAdminApprovePayment($pdo, $adminId, $input);
@@ -839,9 +845,13 @@ function handleAdminListCommunities(PDO $pdo): never
             $grpParams[':kind'] = $kind;
         }
         $grpStmt = $pdo->prepare(
-            "SELECT g.id, g.owner_id, u.username AS owner_username, g.name, g.description, g.kind, g.invite_token, g.is_verified, g.is_frozen, g.created_at,
+            "SELECT g.id, g.owner_id, u.username AS owner_username, g.name, g.description, g.kind, g.invite_token, g.is_verified, g.is_frozen,
+                    g.is_private, g.slow_mode_sec, g.avatar_path, g.created_at,
                     (SELECT COUNT(*) FROM chat_group_members m WHERE m.group_id = g.id) AS members_count,
-                    (SELECT COUNT(*) FROM chat_group_messages msg WHERE msg.group_id = g.id) AS messages_count
+                    (SELECT COUNT(*) FROM chat_group_messages msg WHERE msg.group_id = g.id) AS messages_count,
+                    (SELECT COALESCE(SUM(msg2.views_count), 0) FROM chat_group_messages msg2 WHERE msg2.group_id = g.id) AS total_views,
+                    (SELECT COUNT(*) FROM chat_group_bans b WHERE b.group_id = g.id) AS bans_count,
+                    (SELECT COUNT(*) FROM chat_group_join_requests jr WHERE jr.group_id = g.id AND jr.status = 'pending') AS pending_requests_count
              FROM chat_groups g
              INNER JOIN users u ON u.id = g.owner_id
              WHERE " . implode(' AND ', $grpConds) . '
@@ -850,18 +860,24 @@ function handleAdminListCommunities(PDO $pdo): never
         $grpStmt->execute($grpParams);
 
         $groups = array_map(static fn (array $r): array => [
-            'id'             => (int) $r['id'],
-            'owner_id'       => (int) $r['owner_id'],
-            'owner_username' => (string) $r['owner_username'],
-            'name'           => (string) $r['name'],
-            'description'    => $r['description'] !== null ? (string) $r['description'] : '',
-            'kind'           => (string) $r['kind'],
-            'invite_token'   => ($r['invite_token'] ?? null) !== null ? (string) $r['invite_token'] : null,
-            'is_verified'    => (bool) ((int) ($r['is_verified'] ?? 0)),
-            'is_frozen'      => (bool) ((int) ($r['is_frozen'] ?? 0)),
-            'members_count'  => (int) ($r['members_count'] ?? 0),
-            'messages_count' => (int) ($r['messages_count'] ?? 0),
-            'created_at'     => (string) $r['created_at'],
+            'id'                     => (int) $r['id'],
+            'owner_id'               => (int) $r['owner_id'],
+            'owner_username'         => (string) $r['owner_username'],
+            'name'                   => (string) $r['name'],
+            'description'            => $r['description'] !== null ? (string) $r['description'] : '',
+            'kind'                   => (string) $r['kind'],
+            'invite_token'           => ($r['invite_token'] ?? null) !== null ? (string) $r['invite_token'] : null,
+            'is_verified'            => (bool) ((int) ($r['is_verified'] ?? 0)),
+            'is_frozen'              => (bool) ((int) ($r['is_frozen'] ?? 0)),
+            'is_private'             => (bool) ((int) ($r['is_private'] ?? 0)),
+            'slow_mode_sec'          => (int) ($r['slow_mode_sec'] ?? 0),
+            'avatar_path'            => ($r['avatar_path'] ?? null) !== null ? (string) $r['avatar_path'] : null,
+            'members_count'          => (int) ($r['members_count'] ?? 0),
+            'messages_count'         => (int) ($r['messages_count'] ?? 0),
+            'total_views'            => (int) ($r['total_views'] ?? 0),
+            'bans_count'             => (int) ($r['bans_count'] ?? 0),
+            'pending_requests_count' => (int) ($r['pending_requests_count'] ?? 0),
+            'created_at'             => (string) $r['created_at'],
         ], $grpStmt->fetchAll());
 
         jsonResponse([
@@ -1674,14 +1690,20 @@ function handleAdminDeleteGroup(PDO $pdo, int $adminId, array $input): never
         jsonError('To\'g\'ri group_id kerak', 422);
     }
 
-    $mStmt = $pdo->prepare('SELECT image_path, audio_path FROM chat_group_messages WHERE group_id = :gid');
+    $mStmt = $pdo->prepare('SELECT image_path, audio_path, file_path FROM chat_group_messages WHERE group_id = :gid');
     $mStmt->execute([':gid' => $groupId]);
     $mediaRows = $mStmt->fetchAll();
 
+    $gAvSt = $pdo->prepare('SELECT avatar_path FROM chat_groups WHERE id = :id LIMIT 1');
+    $gAvSt->execute([':id' => $groupId]);
+    $gAvPath = $gAvSt->fetchColumn();
+
     $pdo->prepare('DELETE FROM chat_groups WHERE id = :id')->execute([':id' => $groupId]);
+    if ($gAvPath) deleteUploadedFile((string) $gAvPath);
     foreach ($mediaRows as $mr) {
         if (!empty($mr['image_path'])) deleteUploadedFile((string) $mr['image_path']);
         if (!empty($mr['audio_path'])) deleteUploadedFile((string) $mr['audio_path']);
+        if (!empty($mr['file_path'])) deleteUploadedFile((string) $mr['file_path']);
     }
 
     recordAdminAudit($pdo, $adminId, 'delete_group', 'chat_group', $groupId);
@@ -1794,6 +1816,177 @@ function handleAdminCreateOfficialGroup(PDO $pdo, int $adminId, array $input): n
             'message'      => "✓ Rasmiy " . ($kind === 'channel' ? 'kanal' : 'guruh') . " yaratildi!",
         ], 201);
     }, 'AdminCreateGroup');
+}
+
+function handleAdminGroupOverview(PDO $pdo): never
+{
+    executeWithSchemaSync($pdo, static function () use ($pdo): void {
+        $groupId = (int) ($_GET['group_id'] ?? 0);
+        if ($groupId <= 0) jsonError('group_id kerak', 422);
+
+        $gSt = $pdo->prepare(
+            'SELECT g.*, u.username AS owner_username
+             FROM chat_groups g
+             INNER JOIN users u ON u.id = g.owner_id
+             WHERE g.id = :id LIMIT 1'
+        );
+        $gSt->execute([':id' => $groupId]);
+        $g = $gSt->fetch();
+        if (!$g) jsonError('Guruh/kanal topilmadi', 404);
+
+        $memSt = $pdo->prepare(
+            "SELECT m.user_id, m.role, m.muted_until, m.joined_at, u.username, u.email_verified
+             FROM chat_group_members m INNER JOIN users u ON u.id = m.user_id
+             WHERE m.group_id = :gid ORDER BY FIELD(m.role,'owner','admin','member'), m.joined_at ASC LIMIT 80"
+        );
+        $memSt->execute([':gid' => $groupId]);
+
+        $banSt = $pdo->prepare(
+            'SELECT b.user_id, b.reason, b.created_at, u.username
+             FROM chat_group_bans b INNER JOIN users u ON u.id = b.user_id
+             WHERE b.group_id = :gid ORDER BY b.created_at DESC LIMIT 50'
+        );
+        $banSt->execute([':gid' => $groupId]);
+
+        $logSt = $pdo->prepare(
+            'SELECT l.id, l.action_type, l.details, l.created_at, a.username AS actor_username, tu.username AS target_username
+             FROM chat_group_logs l
+             INNER JOIN users a ON a.id = l.actor_id
+             LEFT JOIN users tu ON tu.id = l.target_user_id
+             WHERE l.group_id = :gid ORDER BY l.id DESC LIMIT 40'
+        );
+        $logSt->execute([':gid' => $groupId]);
+
+        $msgSt = $pdo->prepare(
+            'SELECT gm.id, gm.sender_id, u.username, gm.content, gm.file_name, gm.views_count, gm.is_pinned, gm.created_at
+             FROM chat_group_messages gm INNER JOIN users u ON u.id = gm.sender_id
+             WHERE gm.group_id = :gid ORDER BY gm.id DESC LIMIT 50'
+        );
+        $msgSt->execute([':gid' => $groupId]);
+
+        jsonResponse([
+            'success' => true,
+            'group'   => [
+                'id'             => (int) $g['id'],
+                'owner_id'       => (int) $g['owner_id'],
+                'owner_username' => (string) $g['owner_username'],
+                'name'           => (string) $g['name'],
+                'description'    => $g['description'] !== null ? (string) $g['description'] : '',
+                'kind'           => (string) $g['kind'],
+                'invite_token'   => $g['invite_token'] !== null ? (string) $g['invite_token'] : null,
+                'is_verified'    => (bool) ((int) ($g['is_verified'] ?? 0)),
+                'is_frozen'      => (bool) ((int) ($g['is_frozen'] ?? 0)),
+                'is_private'     => (bool) ((int) ($g['is_private'] ?? 0)),
+                'slow_mode_sec'  => (int) ($g['slow_mode_sec'] ?? 0),
+                'rules_text'     => ($g['rules_text'] ?? null) !== null ? (string) $g['rules_text'] : '',
+                'banned_words'   => ($g['banned_words'] ?? null) !== null ? (string) $g['banned_words'] : '',
+                'avatar_path'    => ($g['avatar_path'] ?? null) !== null ? (string) $g['avatar_path'] : null,
+                'created_at'     => (string) $g['created_at'],
+            ],
+            'members'  => array_map(static fn (array $r): array => [
+                'user_id'     => (int) $r['user_id'],
+                'username'    => (string) $r['username'],
+                'role'        => (string) $r['role'],
+                'muted_until' => ($r['muted_until'] ?? null) !== null ? (string) $r['muted_until'] : null,
+                'joined_at'   => (string) $r['joined_at'],
+            ], $memSt->fetchAll()),
+            'bans'     => array_map(static fn (array $r): array => [
+                'user_id'    => (int) $r['user_id'],
+                'username'   => (string) $r['username'],
+                'reason'     => ($r['reason'] ?? null) !== null ? (string) $r['reason'] : null,
+                'created_at' => (string) $r['created_at'],
+            ], $banSt->fetchAll()),
+            'logs'     => array_map(static fn (array $r): array => [
+                'id'              => (int) $r['id'],
+                'action_type'     => (string) $r['action_type'],
+                'actor_username'  => (string) $r['actor_username'],
+                'target_username' => ($r['target_username'] ?? null) !== null ? (string) $r['target_username'] : null,
+                'details'         => ($r['details'] ?? null) !== null ? (string) $r['details'] : null,
+                'created_at'      => (string) $r['created_at'],
+            ], $logSt->fetchAll()),
+            'messages' => array_map(static fn (array $r): array => [
+                'id'          => (int) $r['id'],
+                'sender_id'   => (int) $r['sender_id'],
+                'username'    => (string) $r['username'],
+                'content'     => (string) $r['content'],
+                'file_name'   => $r['file_name'] !== null ? (string) $r['file_name'] : null,
+                'views_count' => (int) ($r['views_count'] ?? 0),
+                'is_pinned'   => (bool) ((int) $r['is_pinned']),
+                'created_at'  => (string) $r['created_at'],
+            ], $msgSt->fetchAll()),
+        ]);
+    }, 'AdminGroupOverview');
+}
+
+function handleAdminUpdateGroupSettings(PDO $pdo, int $adminId, array $input): never
+{
+    executeWithSchemaSync($pdo, static function () use ($pdo, $adminId, $input): void {
+        $groupId = (int) ($input['group_id'] ?? 0);
+        if ($groupId <= 0) jsonError('group_id kerak', 422);
+
+        $st = $pdo->prepare('SELECT * FROM chat_groups WHERE id = :id LIMIT 1');
+        $st->execute([':id' => $groupId]);
+        $g = $st->fetch();
+        if (!$g) jsonError('Guruh/kanal topilmadi', 404);
+
+        $name       = trim((string) ($input['name'] ?? $g['name']));
+        $desc       = array_key_exists('description', $input) ? trim((string) ($input['description'] ?? '')) : (string) ($g['description'] ?? '');
+        $kind       = in_array(($input['kind'] ?? $g['kind']), ['group', 'channel'], true) ? (string) ($input['kind'] ?? $g['kind']) : (string) $g['kind'];
+        $isVerified = array_key_exists('is_verified', $input) ? (!empty($input['is_verified']) ? 1 : 0) : (int) ($g['is_verified'] ?? 0);
+        $isFrozen   = array_key_exists('is_frozen', $input) ? (!empty($input['is_frozen']) ? 1 : 0) : (int) ($g['is_frozen'] ?? 0);
+        $isPrivate  = array_key_exists('is_private', $input) ? (!empty($input['is_private']) ? 1 : 0) : (int) ($g['is_private'] ?? 0);
+        $slowMode   = array_key_exists('slow_mode_sec', $input) ? max(0, min(3600, (int) $input['slow_mode_sec'])) : (int) ($g['slow_mode_sec'] ?? 0);
+        $rulesText  = array_key_exists('rules_text', $input) ? mb_substr(trim((string) ($input['rules_text'] ?? '')), 0, 1500, 'UTF-8') : (string) ($g['rules_text'] ?? '');
+        $bannedW    = array_key_exists('banned_words', $input) ? mb_substr(trim((string) ($input['banned_words'] ?? '')), 0, 480, 'UTF-8') : (string) ($g['banned_words'] ?? '');
+
+        if (mb_strlen($name, 'UTF-8') < 2 || mb_strlen($name, 'UTF-8') > 80) {
+            jsonError('Nomi 2-80 belgi bo\'lishi kerak', 422);
+        }
+
+        $newOwnerId = (int) $g['owner_id'];
+        $transferUser = ltrim(trim((string) ($input['transfer_owner_username'] ?? '')), '@');
+        if ($transferUser !== '') {
+            $uSt = $pdo->prepare('SELECT id FROM users WHERE username = :u LIMIT 1');
+            $uSt->execute([':u' => $transferUser]);
+            $foundId = (int) ($uSt->fetchColumn() ?: 0);
+            if ($foundId <= 0) jsonError("@{$transferUser} topilmadi", 404);
+            $newOwnerId = $foundId;
+        }
+
+        $pdo->beginTransaction();
+        $pdo->prepare(
+            'UPDATE chat_groups
+             SET owner_id = :oid, name = :n, description = :d, kind = :k,
+                 is_verified = :iv, is_frozen = :ifz, is_private = :ipr,
+                 slow_mode_sec = :sm, rules_text = :rt, banned_words = :bw
+             WHERE id = :id'
+        )->execute([
+            ':oid' => $newOwnerId,
+            ':n'   => $name,
+            ':d'   => $desc !== '' ? mb_substr($desc, 0, 250, 'UTF-8') : null,
+            ':k'   => $kind,
+            ':iv'  => $isVerified,
+            ':ifz' => $isFrozen,
+            ':ipr' => $isPrivate,
+            ':sm'  => $slowMode,
+            ':rt'  => $rulesText !== '' ? $rulesText : null,
+            ':bw'  => $bannedW !== '' ? $bannedW : null,
+            ':id'  => $groupId,
+        ]);
+
+        if ($newOwnerId !== (int) $g['owner_id']) {
+            $pdo->prepare("UPDATE chat_group_members SET role = 'admin' WHERE group_id = :gid AND user_id = :old AND role = 'owner'")
+                ->execute([':gid' => $groupId, ':old' => (int) $g['owner_id']]);
+            $pdo->prepare("INSERT INTO chat_group_members (group_id, user_id, role) VALUES (:gid, :uid, 'owner') ON DUPLICATE KEY UPDATE role = 'owner'")
+                ->execute([':gid' => $groupId, ':uid' => $newOwnerId]);
+        }
+        $pdo->prepare("INSERT INTO chat_group_logs (group_id, actor_id, action_type, details) VALUES (:gid, :aid, 'platform_admin_update', :det)")
+            ->execute([':gid' => $groupId, ':aid' => $adminId, ':det' => "Sozlamalar platforma administratori tomonidan yangilandi"]);
+        $pdo->commit();
+
+        recordAdminAudit($pdo, $adminId, 'update_group_settings', 'chat_group', $groupId, ['name' => $name, 'new_owner_id' => $newOwnerId]);
+        jsonResponse(['success' => true, 'message' => 'Guruh/kanal admin sozlamalari saqlandi!']);
+    }, 'AdminUpdateGroupSettings');
 }
 
 function handleAdminApprovePayment(PDO $pdo, int $adminId, array $input): never

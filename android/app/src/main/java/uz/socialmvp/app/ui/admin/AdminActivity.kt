@@ -31,6 +31,7 @@ import uz.socialmvp.app.data.model.AdminCreateUserRequest
 import uz.socialmvp.app.data.model.AdminCreateOfficialGroupRequest
 import uz.socialmvp.app.data.model.AdminGroupDto
 import uz.socialmvp.app.data.model.AdminGroupIdRequest
+import uz.socialmvp.app.data.model.AdminUpdateGroupSettingsRequest
 import uz.socialmvp.app.data.model.GroupDeleteMessageRequest
 import uz.socialmvp.app.data.model.AdminPaymentTxDto
 import uz.socialmvp.app.data.model.AdminPostDto
@@ -276,12 +277,13 @@ class AdminActivity : AppCompatActivity() {
                             val icon = if (g.kind == "channel") "📢 Kanal" else "👥 Guruh"
                             val badges = buildString {
                                 if (g.isVerified) append(" ✓")
+                                if (g.isPrivate) append(" 🔐")
                                 if (g.isFrozen) append(" 🔒")
                             }
                             list.add(
                                 AdminDisplayItem(
                                     title = "$icon: ${g.name}$badges",
-                                    subtitle = "Egasi: @${g.ownerUsername} • A'zolar: ${g.membersCount} • Xabarlar: ${g.messagesCount}${g.inviteToken?.let { " • Kod: $it" }.orEmpty()}",
+                                    subtitle = "Egasi: @${g.ownerUsername} • A'zolar: ${g.membersCount} • Xabarlar: ${g.messagesCount} • 👁 ${g.totalViews}${if (g.slowModeSec > 0) " • ⏱ ${g.slowModeSec}s" else ""}${g.inviteToken?.let { " • Kod: $it" }.orEmpty()}",
                                     onClick = { showGroupActionsDialog(g) }
                                 )
                             )
@@ -617,6 +619,7 @@ class AdminActivity : AppCompatActivity() {
 
     private fun showGroupActionsDialog(g: AdminGroupDto) {
         val opts = arrayOf(
+            "⚙ To'liq Sozlamalar / Egalik / Jurnal",
             if (g.isVerified) "Tasdiq belgisini olish" else "✓ Rasmiy Tasdiqlash",
             if (g.isFrozen) "🔓 Muzlatishdan chiqarish" else "🔒 Vaqtincha muzlatish",
             "💬 Xabarlarni ko'rish / o'chirish",
@@ -626,14 +629,76 @@ class AdminActivity : AppCompatActivity() {
             .setTitle("${g.kind}: ${g.name}")
             .setItems(opts) { _, which ->
                 when (which) {
-                    0 -> execAdminCall { RetrofitClient.getApiService(tokenManager).adminToggleGroupVerify(request = AdminGroupIdRequest(g.id)) }
-                    1 -> execAdminCall { RetrofitClient.getApiService(tokenManager).adminToggleGroupFreeze(request = AdminGroupIdRequest(g.id)) }
-                    2 -> showAdminGroupMessagesDialog(g)
-                    3 -> execAdminCall { RetrofitClient.getApiService(tokenManager).adminDeleteGroup(request = AdminGroupIdRequest(g.id)) }
+                    0 -> showAdminGroupOverviewDialog(g)
+                    1 -> execAdminCall { RetrofitClient.getApiService(tokenManager).adminToggleGroupVerify(request = AdminGroupIdRequest(g.id)) }
+                    2 -> execAdminCall { RetrofitClient.getApiService(tokenManager).adminToggleGroupFreeze(request = AdminGroupIdRequest(g.id)) }
+                    3 -> showAdminGroupMessagesDialog(g)
+                    4 -> execAdminCall { RetrofitClient.getApiService(tokenManager).adminDeleteGroup(request = AdminGroupIdRequest(g.id)) }
                 }
             }
             .setNegativeButton("Bekor", null)
             .show()
+    }
+
+    private fun showAdminGroupOverviewDialog(g: AdminGroupDto) {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.getAdminGroupOverview(groupId = g.id)
+                val full = res.group ?: return@runCatching
+                val box = LinearLayout(this@AdminActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(44, 16, 44, 8)
+                }
+                val etName = EditText(this@AdminActivity).apply { setText(full.name); hint = "Nomi" }
+                val etDesc = EditText(this@AdminActivity).apply { setText(full.description.orEmpty()); hint = "Tavsif" }
+                val etOwner = EditText(this@AdminActivity).apply { hint = "Yangi egasi (@username, ixtiyoriy)" }
+                val etSlow = EditText(this@AdminActivity).apply {
+                    setText(full.slowModeSec.toString())
+                    hint = "⏱ Slow Mode (soniya)"
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                }
+                val etBanWords = EditText(this@AdminActivity).apply {
+                    setText(full.bannedWords.orEmpty())
+                    hint = "🚫 Taqiqlangan so'zlar (vergul bilan)"
+                }
+                val chkVer = CheckBox(this@AdminActivity).apply { text = "✓ Rasmiy Tasdiqlangan"; isChecked = full.isVerified }
+                val chkFrz = CheckBox(this@AdminActivity).apply { text = "🔒 Muzlatilgan"; isChecked = full.isFrozen }
+                val chkPrv = CheckBox(this@AdminActivity).apply { text = "🔐 Yopiq (tasdiq talab)"; isChecked = full.isPrivate }
+                val tvMeta = TextView(this@AdminActivity).apply {
+                    val logsTxt = res.logs.take(5).joinToString("\n") { "• @${it.actorUsername}: ${it.actionType}" }
+                    text = "\nA'zolar: ${res.members.size} • Bloklar: ${res.bans.size}\nOxirgi jurnal:\n$logsTxt"
+                    textSize = 12f
+                }
+                listOf(etName, etDesc, etOwner, etSlow, etBanWords, chkVer, chkFrz, chkPrv, tvMeta).forEach { box.addView(it) }
+
+                AlertDialog.Builder(this@AdminActivity)
+                    .setTitle("⚙ ${full.name} — Platforma Boshqaruvi")
+                    .setView(box)
+                    .setPositiveButton("Saqlash") { _, _ ->
+                        execAdminCall {
+                            api.adminUpdateGroupSettings(
+                                request = AdminUpdateGroupSettingsRequest(
+                                    groupId = full.id,
+                                    name = etName.text.toString().trim(),
+                                    description = etDesc.text.toString().trim(),
+                                    kind = full.kind,
+                                    isVerified = chkVer.isChecked,
+                                    isFrozen = chkFrz.isChecked,
+                                    isPrivate = chkPrv.isChecked,
+                                    slowModeSec = etSlow.text.toString().toIntOrNull() ?: 0,
+                                    bannedWords = etBanWords.text.toString().trim(),
+                                    transferOwnerUsername = etOwner.text.toString().trim().removePrefix("@")
+                                )
+                            )
+                        }
+                    }
+                    .setNegativeButton("Yopish", null)
+                    .show()
+            }.onFailure {
+                Toast.makeText(this@AdminActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun showAdminGroupMessagesDialog(g: AdminGroupDto) {

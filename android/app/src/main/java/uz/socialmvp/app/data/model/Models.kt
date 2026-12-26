@@ -852,12 +852,21 @@ data class GroupInfo(
     @SerializedName("members_count") val membersCount: Int = 0,
     @SerializedName("is_verified") val isVerified: Boolean = false,
     @SerializedName("is_frozen") val isFrozen: Boolean = false,
+    @SerializedName("is_private") val isPrivate: Boolean = false,
+    @SerializedName("slow_mode_sec") val slowModeSec: Int = 0,
+    @SerializedName("rules_text") val rulesText: String? = null,
+    @SerializedName("banned_words") val bannedWords: String? = null,
+    @SerializedName("avatar_path") val avatarPath: String? = null,
     @SerializedName("invite_token") val inviteToken: String? = null,
+    @SerializedName("pending_requests_count") val pendingRequestsCount: Int = 0,
     @SerializedName("is_member") val isMember: Boolean = false,
     @SerializedName("my_role") val myRole: String? = null,
     @SerializedName("is_owner") val isOwner: Boolean = false,
     @SerializedName("is_admin") val isAdmin: Boolean = false,
     @SerializedName("is_muted") val isMuted: Boolean = false,
+    @SerializedName("my_muted_until") val myMutedUntil: String? = null,
+    @SerializedName("my_join_pending") val myJoinPending: Boolean = false,
+    @SerializedName("is_banned_me") val isBannedMe: Boolean = false,
     @SerializedName("can_post") val canPost: Boolean = false,
     @SerializedName("created_at") val createdAt: String = ""
 )
@@ -870,7 +879,9 @@ data class GroupsResponse(
 data class GroupCreateRequest(
     @SerializedName("name") val name: String,
     @SerializedName("description") val description: String,
-    @SerializedName("kind") val kind: String = "group"
+    @SerializedName("kind") val kind: String = "group",
+    @SerializedName("is_private") val isPrivate: Boolean = false,
+    @SerializedName("slow_mode_sec") val slowModeSec: Int = 0
 )
 
 data class GroupCreateResponse(
@@ -887,7 +898,14 @@ data class GroupIdRequest(
 data class GroupJoinResponse(
     @SerializedName("success") val success: Boolean,
     @SerializedName("group_id") val groupId: Int,
-    @SerializedName("joined") val joined: Boolean
+    @SerializedName("joined") val joined: Boolean = false,
+    @SerializedName("join_requested") val joinRequested: Boolean = false,
+    @SerializedName("message") val message: String? = null
+)
+
+data class GroupReactionDto(
+    @SerializedName("emoji") val emoji: String = "",
+    @SerializedName("count") val count: Int = 0
 )
 
 data class GroupMessageDto(
@@ -902,7 +920,11 @@ data class GroupMessageDto(
     @SerializedName("file_size") val fileSize: Long = 0,
     @SerializedName("forwarded_from") val forwardedFrom: String? = null,
     @SerializedName("is_pinned") val isPinned: Boolean = false,
+    @SerializedName("views_count") val viewsCount: Int = 0,
+    @SerializedName("is_edited") val isEdited: Boolean = false,
     @SerializedName("poll") val poll: GroupPollDto? = null,
+    @SerializedName("reactions") val reactions: List<GroupReactionDto> = emptyList(),
+    @SerializedName("my_reaction") val myReaction: String? = null,
     @SerializedName("is_mine") val isMine: Boolean = false,
     @SerializedName("created_at") val createdAt: String = ""
 )
@@ -1610,8 +1632,13 @@ data class AdminGroupDto(
     @SerializedName("invite_token") val inviteToken: String? = null,
     @SerializedName("is_verified") val isVerified: Boolean = false,
     @SerializedName("is_frozen") val isFrozen: Boolean = false,
+    @SerializedName("is_private") val isPrivate: Boolean = false,
+    @SerializedName("slow_mode_sec") val slowModeSec: Int = 0,
     @SerializedName("members_count") val membersCount: Int = 0,
-    @SerializedName("messages_count") val messagesCount: Int = 0
+    @SerializedName("messages_count") val messagesCount: Int = 0,
+    @SerializedName("total_views") val totalViews: Int = 0,
+    @SerializedName("bans_count") val bansCount: Int = 0,
+    @SerializedName("pending_requests_count") val pendingRequestsCount: Int = 0
 )
 
 data class AdminPaymentTxDto(
@@ -2568,6 +2595,7 @@ data class GroupMemberDto(
     @SerializedName("avatar_path") val avatarPath: String? = null,
     @SerializedName("email_verified") val emailVerified: Boolean = false,
     @SerializedName("role") val role: String = "member",
+    @SerializedName("muted_until") val mutedUntil: String? = null,
     @SerializedName("joined_at") val joinedAt: String = ""
 )
 
@@ -2576,19 +2604,29 @@ data class GroupMembersResponse(
     @SerializedName("is_owner") val isOwner: Boolean = false,
     @SerializedName("is_admin") val isAdmin: Boolean = false,
     @SerializedName("invite_token") val inviteToken: String? = null,
+    @SerializedName("pending_requests_count") val pendingRequestsCount: Int = 0,
+    @SerializedName("bans_count") val bansCount: Int = 0,
+    @SerializedName("group") val group: GroupInfo? = null,
     @SerializedName("members") val members: List<GroupMemberDto> = emptyList()
 )
 
 data class GroupManageMemberRequest(
     @SerializedName("group_id") val groupId: Int,
     @SerializedName("target_user_id") val targetUserId: Int,
-    @SerializedName("operation") val operation: String
+    @SerializedName("operation") val operation: String,
+    @SerializedName("duration_minutes") val durationMinutes: Int? = null,
+    @SerializedName("reason") val reason: String? = null
 )
 
 data class GroupUpdateInfoRequest(
     @SerializedName("group_id") val groupId: Int,
     @SerializedName("name") val name: String,
-    @SerializedName("description") val description: String = ""
+    @SerializedName("description") val description: String = "",
+    @SerializedName("kind") val kind: String? = null,
+    @SerializedName("is_private") val isPrivate: Boolean? = null,
+    @SerializedName("slow_mode_sec") val slowModeSec: Int? = null,
+    @SerializedName("rules_text") val rulesText: String? = null,
+    @SerializedName("banned_words") val bannedWords: String? = null
 )
 
 data class GroupRegenerateInviteResponse(
@@ -2635,4 +2673,111 @@ data class AdminCreateOfficialGroupRequest(
     @SerializedName("name") val name: String,
     @SerializedName("description") val description: String = "",
     @SerializedName("kind") val kind: String = "channel"
+)
+
+data class GroupJoinRequestDto(
+    @SerializedName("id") val id: Int = 0,
+    @SerializedName("user_id") val userId: Int = 0,
+    @SerializedName("username") val username: String = "",
+    @SerializedName("note") val note: String? = null,
+    @SerializedName("created_at") val createdAt: String = ""
+)
+
+data class GroupJoinRequestsResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("requests") val requests: List<GroupJoinRequestDto> = emptyList()
+)
+
+data class GroupReviewJoinRequest(
+    @SerializedName("group_id") val groupId: Int,
+    @SerializedName("user_id") val userId: Int,
+    @SerializedName("decision") val decision: String
+)
+
+data class GroupBanDto(
+    @SerializedName("user_id") val userId: Int = 0,
+    @SerializedName("username") val username: String = "",
+    @SerializedName("reason") val reason: String? = null,
+    @SerializedName("created_at") val createdAt: String = ""
+)
+
+data class GroupBansResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("bans") val bans: List<GroupBanDto> = emptyList()
+)
+
+data class GroupStatsDto(
+    @SerializedName("members_count") val membersCount: Int = 0,
+    @SerializedName("admins_count") val adminsCount: Int = 0,
+    @SerializedName("bans_count") val bansCount: Int = 0,
+    @SerializedName("pending_requests_count") val pendingRequestsCount: Int = 0,
+    @SerializedName("messages_count") val messagesCount: Int = 0,
+    @SerializedName("messages_7d") val messages7d: Int = 0,
+    @SerializedName("total_views") val totalViews: Int = 0,
+    @SerializedName("polls_count") val pollsCount: Int = 0
+)
+
+data class GroupTopMemberDto(
+    @SerializedName("user_id") val userId: Int = 0,
+    @SerializedName("username") val username: String = "",
+    @SerializedName("msg_count") val msgCount: Int = 0
+)
+
+data class GroupLogDto(
+    @SerializedName("id") val id: Int = 0,
+    @SerializedName("action_type") val actionType: String = "",
+    @SerializedName("actor_username") val actorUsername: String = "",
+    @SerializedName("target_username") val targetUsername: String? = null,
+    @SerializedName("details") val details: String? = null,
+    @SerializedName("created_at") val createdAt: String = ""
+)
+
+data class GroupStatsResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("stats") val stats: GroupStatsDto = GroupStatsDto(),
+    @SerializedName("top_members") val topMembers: List<GroupTopMemberDto> = emptyList(),
+    @SerializedName("logs") val logs: List<GroupLogDto> = emptyList()
+)
+
+data class GroupAddMemberRequest(
+    @SerializedName("group_id") val groupId: Int,
+    @SerializedName("username") val username: String
+)
+
+data class GroupEditMessageRequest(
+    @SerializedName("message_id") val messageId: Int,
+    @SerializedName("content") val content: String
+)
+
+data class GroupReactRequest(
+    @SerializedName("message_id") val messageId: Int,
+    @SerializedName("emoji") val emoji: String
+)
+
+data class GroupReactResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("reactions") val reactions: List<GroupReactionDto> = emptyList(),
+    @SerializedName("my_reaction") val myReaction: String? = null
+)
+
+data class AdminGroupOverviewResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("group") val group: GroupInfo? = null,
+    @SerializedName("members") val members: List<GroupMemberDto> = emptyList(),
+    @SerializedName("bans") val bans: List<GroupBanDto> = emptyList(),
+    @SerializedName("logs") val logs: List<GroupLogDto> = emptyList(),
+    @SerializedName("messages") val messages: List<AdminGroupMessageDto> = emptyList()
+)
+
+data class AdminUpdateGroupSettingsRequest(
+    @SerializedName("group_id") val groupId: Int,
+    @SerializedName("name") val name: String,
+    @SerializedName("description") val description: String = "",
+    @SerializedName("kind") val kind: String = "group",
+    @SerializedName("is_verified") val isVerified: Boolean = false,
+    @SerializedName("is_frozen") val isFrozen: Boolean = false,
+    @SerializedName("is_private") val isPrivate: Boolean = false,
+    @SerializedName("slow_mode_sec") val slowModeSec: Int = 0,
+    @SerializedName("banned_words") val bannedWords: String = "",
+    @SerializedName("transfer_owner_username") val transferOwnerUsername: String = ""
 )

@@ -30,14 +30,18 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import uz.socialmvp.app.R
 import uz.socialmvp.app.data.local.TokenManager
+import uz.socialmvp.app.data.model.GroupAddMemberRequest
 import uz.socialmvp.app.data.model.GroupCreateRequest
 import uz.socialmvp.app.data.model.GroupDeleteMessageRequest
+import uz.socialmvp.app.data.model.GroupEditMessageRequest
 import uz.socialmvp.app.data.model.GroupIdRequest
 import uz.socialmvp.app.data.model.GroupInfo
 import uz.socialmvp.app.data.model.GroupJoinInviteRequest
 import uz.socialmvp.app.data.model.GroupManageMemberRequest
 import uz.socialmvp.app.data.model.GroupMessageDto
 import uz.socialmvp.app.data.model.GroupPollCreateRequest
+import uz.socialmvp.app.data.model.GroupReactRequest
+import uz.socialmvp.app.data.model.GroupReviewJoinRequest
 import uz.socialmvp.app.data.model.GroupUpdateInfoRequest
 import uz.socialmvp.app.data.model.GroupVotePollRequest
 import uz.socialmvp.app.data.remote.RetrofitClient
@@ -105,6 +109,7 @@ class GroupsActivity : AppCompatActivity() {
         binding.tvGroupDesc.visibility = View.GONE
         binding.btnJoinInvite.visibility = View.VISIBLE
         binding.btnNewGroup.visibility = View.VISIBLE
+        binding.btnGroupRules.visibility = View.GONE
         binding.btnGroupMute.visibility = View.GONE
         binding.btnGroupManage.visibility = View.GONE
         binding.btnJoinLeaveGroup.visibility = View.GONE
@@ -142,16 +147,32 @@ class GroupsActivity : AppCompatActivity() {
                 val icon = if (g.kind == "channel") "📢" else "👥"
                 val badges = buildString {
                     if (g.isVerified) append(" ✓")
+                    if (g.isPrivate) append(" 🔐")
                     if (g.isFrozen) append(" 🔒")
                 }
                 binding.tvGroupTitle.text = "$icon ${g.name}$badges"
-                val descStr = if (g.isFrozen) {
-                    "🔒 Platforma administratori tomonidan vaqtincha muzlatilgan"
-                } else {
-                    g.description.orEmpty()
+                val descStr = buildString {
+                    if (g.isFrozen) append("🔒 Platforma administratori tomonidan vaqtincha muzlatilgan")
+                    else {
+                        if (g.slowModeSec > 0) append("⏱ Slow ${g.slowModeSec}s • ")
+                        append(g.description.orEmpty())
+                    }
                 }
                 binding.tvGroupDesc.text = descStr
                 binding.tvGroupDesc.visibility = if (descStr.isBlank()) View.GONE else View.VISIBLE
+
+                if (!g.rulesText.isNullOrBlank()) {
+                    binding.btnGroupRules.visibility = View.VISIBLE
+                    binding.btnGroupRules.setOnClickListener {
+                        AlertDialog.Builder(this@GroupsActivity)
+                            .setTitle("📜 ${g.name} — Qoidalar")
+                            .setMessage(g.rulesText)
+                            .setPositiveButton("Yopish", null)
+                            .show()
+                    }
+                } else {
+                    binding.btnGroupRules.visibility = View.GONE
+                }
 
                 if (g.isMember) {
                     binding.btnGroupMute.visibility = View.VISIBLE
@@ -177,15 +198,21 @@ class GroupsActivity : AppCompatActivity() {
                     binding.btnGroupManage.visibility = View.GONE
                 }
 
-                if (g.isOwner) {
+                if (g.isOwner || g.isBannedMe) {
                     binding.btnJoinLeaveGroup.visibility = View.GONE
                 } else {
                     binding.btnJoinLeaveGroup.visibility = View.VISIBLE
-                    binding.btnJoinLeaveGroup.text = if (g.isMember) "Chiqish" else "Qo'shilish"
+                    binding.btnJoinLeaveGroup.text = when {
+                        g.isMember -> "Chiqish"
+                        g.myJoinPending -> "⏳ Kutilmoqda"
+                        g.isPrivate -> "🔐 So'rov"
+                        else -> "Qo'shilish"
+                    }
                     binding.btnJoinLeaveGroup.setOnClickListener {
                         lifecycleScope.launch {
                             runCatching {
-                                api.toggleJoinGroup(request = GroupIdRequest(gid))
+                                val jr = api.toggleJoinGroup(request = GroupIdRequest(gid))
+                                jr.message?.let { Toast.makeText(this@GroupsActivity, it, Toast.LENGTH_SHORT).show() }
                                 openGroup(gid)
                             }
                         }
@@ -200,7 +227,7 @@ class GroupsActivity : AppCompatActivity() {
                     binding.recyclerGroups.scrollToPosition(groupMessages.size - 1)
                 }
             }.onFailure {
-                Toast.makeText(this@GroupsActivity, it.localizedMessage ?: "Xatolik", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@GroupsActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -248,10 +275,10 @@ class GroupsActivity : AppCompatActivity() {
 
     private fun showGroupMsgActionsDialog(m: GroupMessageDto) {
         val g = activeGroupMeta ?: return
-        val actions = mutableListOf<String>()
+        val actions = mutableListOf("❤️ Reaksiya qo'yish", "👍 Layk bosish", "🔥 Olov")
+        if (m.content.isNotBlank() && (m.isMine || g.isAdmin)) actions.add("✏ Tahrirlash")
         if (g.isAdmin) actions.add("📌 Tepaga qadash / Uzish")
         if (m.isMine || g.isAdmin) actions.add("🗑 Xabarni o'chirish")
-        if (actions.isEmpty()) return
 
         AlertDialog.Builder(this)
             .setTitle("@${m.username}")
@@ -260,15 +287,60 @@ class GroupsActivity : AppCompatActivity() {
                 val api = RetrofitClient.getApiService(tokenManager)
                 lifecycleScope.launch {
                     runCatching {
-                        if (choice.startsWith("📌")) {
-                            api.pinGroupMessage(request = GroupDeleteMessageRequest(m.id))
-                            Toast.makeText(this@GroupsActivity, "Yangilandi", Toast.LENGTH_SHORT).show()
-                        } else {
-                            val r = api.deleteGroupMessage(request = GroupDeleteMessageRequest(m.id))
-                            groupMessages.removeAll { it.id == m.id }
-                            msgAdapter.submit(groupMessages.toList())
-                            Toast.makeText(this@GroupsActivity, r.message ?: "O'chirildi", Toast.LENGTH_SHORT).show()
+                        when {
+                            choice.startsWith("❤️") || choice.startsWith("👍") || choice.startsWith("🔥") -> {
+                                val emoji = choice.substringBefore(" ")
+                                val rr = api.reactGroupMessage(request = GroupReactRequest(m.id, emoji))
+                                val idx = groupMessages.indexOfFirst { it.id == m.id }
+                                if (idx >= 0) {
+                                    groupMessages[idx] = groupMessages[idx].copy(reactions = rr.reactions, myReaction = rr.myReaction)
+                                    msgAdapter.submit(groupMessages.toList())
+                                }
+                            }
+                            choice.startsWith("✏") -> showEditMessageDialog(m)
+                            choice.startsWith("📌") -> {
+                                api.pinGroupMessage(request = GroupDeleteMessageRequest(m.id))
+                                Toast.makeText(this@GroupsActivity, "Qadash yangilandi", Toast.LENGTH_SHORT).show()
+                            }
+                            else -> {
+                                val r = api.deleteGroupMessage(request = GroupDeleteMessageRequest(m.id))
+                                groupMessages.removeAll { it.id == m.id }
+                                msgAdapter.submit(groupMessages.toList())
+                                Toast.makeText(this@GroupsActivity, r.message ?: "O'chirildi", Toast.LENGTH_SHORT).show()
+                            }
                         }
+                    }.onFailure {
+                        Toast.makeText(this@GroupsActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
+    private fun showEditMessageDialog(m: GroupMessageDto) {
+        val et = EditText(this).apply { setText(m.content) }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(44, 16, 44, 8)
+            addView(et)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("✏ Xabarni tahrirlash")
+            .setView(wrap)
+            .setPositiveButton("Saqlash") { _, _ ->
+                val next = et.text.toString().trim()
+                if (next.isEmpty()) return@setPositiveButton
+                val api = RetrofitClient.getApiService(tokenManager)
+                lifecycleScope.launch {
+                    runCatching {
+                        val r = api.editGroupMessage(request = GroupEditMessageRequest(m.id, next))
+                        val idx = groupMessages.indexOfFirst { it.id == m.id }
+                        if (idx >= 0) {
+                            groupMessages[idx] = groupMessages[idx].copy(content = next, isEdited = true)
+                            msgAdapter.submit(groupMessages.toList())
+                        }
+                        Toast.makeText(this@GroupsActivity, r.message ?: "Tahrirlandi", Toast.LENGTH_SHORT).show()
                     }.onFailure {
                         Toast.makeText(this@GroupsActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
                     }
@@ -353,74 +425,96 @@ class GroupsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             runCatching {
                 val res = api.getGroupMembers(groupId = g.id)
+                val fullGroup = res.group ?: g
                 val opts = mutableListOf<String>()
                 if (res.isAdmin) {
-                    opts.add("📝 Nomi va tavsifini tahrirlash")
-                    opts.add("🔗 Taklif kodi: ${res.inviteToken ?: "-"}")
+                    opts.add("📝 Sozlamalar (Yopiq, Slow Mode, Qoidalar)")
+                    opts.add("➕ @username bilan a'zo qo'shish")
+                    opts.add("📩 Qo'shilish so'rovlari (${res.pendingRequestsCount})")
+                    opts.add("🚫 Bloklanganlar ro'yxati (${res.bansCount})")
+                    opts.add("📊 Statistika va TOP a'zolar")
+                    opts.add("🛡 Admin Harakatlari Jurnali")
+                    opts.add("🔗 Taklif kodini nusxalash: ${res.inviteToken ?: "-"}")
                     opts.add("🔄 Yangi taklif kodi yaratish")
                 }
+                val adminHeaderCount = opts.size
                 res.members.forEach { m ->
                     val tag = when (m.role) {
                         "owner" -> "👑"
                         "admin" -> "🛡"
                         else -> "👤"
                     }
-                    opts.add("$tag @${m.username} (${m.role})")
+                    val muteTag = if (!m.mutedUntil.isNullOrBlank()) " 🔇" else ""
+                    opts.add("$tag @${m.username} (${m.role})$muteTag")
                 }
+
                 AlertDialog.Builder(this@GroupsActivity)
-                    .setTitle(if (res.isAdmin) "⚙ Boshqarish: ${g.name}" else "👥 A'zolar (${res.members.size})")
+                    .setTitle(if (res.isAdmin) "⚙ Admin Paneli: ${fullGroup.name}" else "👥 A'zolar (${res.members.size})")
                     .setItems(opts.toTypedArray()) { _, idx ->
-                        val choice = opts[idx]
-                        when {
-                            choice.startsWith("📝") -> showEditGroupInfoDialog(g)
-                            choice.startsWith("🔗") && !res.inviteToken.isNullOrBlank() -> {
-                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("invite", res.inviteToken))
-                                Toast.makeText(this@GroupsActivity, "Nusxalandi: ${res.inviteToken}", Toast.LENGTH_SHORT).show()
-                            }
-                            choice.startsWith("🔄") -> {
-                                lifecycleScope.launch {
+                        if (res.isAdmin && idx < adminHeaderCount) {
+                            when (idx) {
+                                0 -> showEditGroupInfoDialog(fullGroup, res.isOwner)
+                                1 -> showAddMemberDialog(fullGroup.id)
+                                2 -> showJoinRequestsDialog(fullGroup.id)
+                                3 -> showBansListDialog(fullGroup.id)
+                                4 -> showGroupStatsDialog(fullGroup.id, logsOnly = false)
+                                5 -> showGroupStatsDialog(fullGroup.id, logsOnly = true)
+                                6 -> if (!res.inviteToken.isNullOrBlank()) {
+                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("invite", res.inviteToken))
+                                    Toast.makeText(this@GroupsActivity, "Nusxalandi: ${res.inviteToken}", Toast.LENGTH_SHORT).show()
+                                }
+                                7 -> lifecycleScope.launch {
                                     runCatching {
-                                        val rr = api.regenerateGroupInvite(request = GroupIdRequest(g.id))
+                                        val rr = api.regenerateGroupInvite(request = GroupIdRequest(fullGroup.id))
                                         Toast.makeText(this@GroupsActivity, "Yangi kod: ${rr.inviteToken}", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
-                            res.isAdmin -> {
-                                val baseIdx = if (res.isAdmin) 3 else 0
-                                val mem = res.members.getOrNull(idx - baseIdx) ?: return@setItems
-                                if (mem.role == "owner") return@setItems
-                                val mOps = mutableListOf<String>()
-                                if (res.isOwner) {
-                                    mOps.add(if (mem.role == "admin") "Adminlikni olish (demote)" else "🛡 Admin qilish (promote)")
-                                }
-                                if (res.isOwner || mem.role != "admin") {
-                                    mOps.add("🚫 Guruhdan chiqarish (kick)")
-                                }
-                                if (mOps.isEmpty()) return@setItems
-                                AlertDialog.Builder(this@GroupsActivity)
-                                    .setTitle("@${mem.username}")
-                                    .setItems(mOps.toTypedArray()) { _, mWhich ->
-                                        val act = when {
-                                            mOps[mWhich].contains("demote") -> "demote"
-                                            mOps[mWhich].contains("promote") -> "promote"
-                                            else -> "kick"
-                                        }
-                                        lifecycleScope.launch {
-                                            runCatching {
-                                                val mr = api.manageGroupMember(
-                                                    request = GroupManageMemberRequest(g.id, mem.userId, act)
-                                                )
-                                                Toast.makeText(this@GroupsActivity, mr.message ?: "Bajarildi", Toast.LENGTH_SHORT).show()
-                                                openGroup(g.id)
-                                            }.onFailure {
-                                                Toast.makeText(this@GroupsActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    }
-                                    .show()
-                            }
+                            return@setItems
                         }
+                        if (!res.isAdmin) return@setItems
+                        val mem = res.members.getOrNull(idx - adminHeaderCount) ?: return@setItems
+                        if (mem.role == "owner") return@setItems
+
+                        val mOps = mutableListOf<String>()
+                        if (res.isOwner) {
+                            mOps.add(if (mem.role == "admin") "Adminlikni olish (demote)" else "🛡 Admin qilish (promote)")
+                            mOps.add("👑 Egalikni topshirish")
+                        }
+                        if (res.isOwner || mem.role != "admin") {
+                            mOps.add(if (!mem.mutedUntil.isNullOrBlank()) "🔊 Yozish cheklovini ochish" else "🔇 1 soat yozishdan cheklash")
+                            mOps.add("Chiqarish (kick)")
+                            mOps.add("🚫 Bloklash (ban)")
+                        }
+                        if (mOps.isEmpty()) return@setItems
+
+                        AlertDialog.Builder(this@GroupsActivity)
+                            .setTitle("@${mem.username} boshqaruvi")
+                            .setItems(mOps.toTypedArray()) { _, mWhich ->
+                                val chosen = mOps[mWhich]
+                                val op = when {
+                                    chosen.contains("demote") -> "demote"
+                                    chosen.contains("promote") -> "promote"
+                                    chosen.contains("Egalikni") -> "transfer_owner"
+                                    chosen.contains("ochish") -> "unmute"
+                                    chosen.contains("cheklash") -> "mute"
+                                    chosen.contains("kick") -> "kick"
+                                    else -> "ban"
+                                }
+                                lifecycleScope.launch {
+                                    runCatching {
+                                        val mr = api.manageGroupMember(
+                                            request = GroupManageMemberRequest(fullGroup.id, mem.userId, op, durationMinutes = 60)
+                                        )
+                                        Toast.makeText(this@GroupsActivity, mr.message ?: "Bajarildi", Toast.LENGTH_SHORT).show()
+                                        openGroup(fullGroup.id)
+                                    }.onFailure {
+                                        Toast.makeText(this@GroupsActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                            .show()
                     }
                     .setNegativeButton("Yopish", null)
                     .show()
@@ -430,26 +524,170 @@ class GroupsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showEditGroupInfoDialog(g: GroupInfo) {
+    private fun showAddMemberDialog(gid: Int) {
+        val et = EditText(this).apply { hint = "@username kiriting..." }
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(44, 16, 44, 8); addView(et) }
+        AlertDialog.Builder(this)
+            .setTitle("➕ A'zo qo'shish")
+            .setView(wrap)
+            .setPositiveButton("Qo'shish") { _, _ ->
+                val uname = et.text.toString().trim().removePrefix("@")
+                if (uname.isNotEmpty()) {
+                    lifecycleScope.launch {
+                        runCatching {
+                            val r = RetrofitClient.getApiService(tokenManager).addGroupMemberByUsername(request = GroupAddMemberRequest(gid, uname))
+                            Toast.makeText(this@GroupsActivity, r.message ?: "Qo'shildi", Toast.LENGTH_SHORT).show()
+                            openGroup(gid)
+                        }.onFailure {
+                            Toast.makeText(this@GroupsActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
+    private fun showJoinRequestsDialog(gid: Int) {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.getGroupJoinRequests(groupId = gid)
+                if (res.requests.isEmpty()) {
+                    Toast.makeText(this@GroupsActivity, "Kutilayotgan so'rovlar yo'q", Toast.LENGTH_SHORT).show()
+                    return@runCatching
+                }
+                val rows = res.requests.map { "@${it.username} (${it.createdAt})" }.toTypedArray()
+                AlertDialog.Builder(this@GroupsActivity)
+                    .setTitle("📩 Qo'shilish so'rovlari")
+                    .setItems(rows) { _, idx ->
+                        val rq = res.requests[idx]
+                        AlertDialog.Builder(this@GroupsActivity)
+                            .setTitle("@${rq.username}")
+                            .setPositiveButton("✓ Qabul qilish") { _, _ ->
+                                lifecycleScope.launch {
+                                    runCatching {
+                                        val r = api.reviewGroupJoinRequest(request = GroupReviewJoinRequest(gid, rq.userId, "approve"))
+                                        Toast.makeText(this@GroupsActivity, r.message ?: "Qabul qilindi", Toast.LENGTH_SHORT).show()
+                                        openGroup(gid)
+                                    }
+                                }
+                            }
+                            .setNegativeButton("× Rad etish") { _, _ ->
+                                lifecycleScope.launch {
+                                    runCatching {
+                                        val r = api.reviewGroupJoinRequest(request = GroupReviewJoinRequest(gid, rq.userId, "reject"))
+                                        Toast.makeText(this@GroupsActivity, r.message ?: "Rad etildi", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                            .show()
+                    }
+                    .setNegativeButton("Yopish", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun showBansListDialog(gid: Int) {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.getGroupBans(groupId = gid)
+                if (res.bans.isEmpty()) {
+                    Toast.makeText(this@GroupsActivity, "Bloklanganlar yo'q", Toast.LENGTH_SHORT).show()
+                    return@runCatching
+                }
+                val rows = res.bans.map { "🚫 @${it.username} (ochish uchun bosing)" }.toTypedArray()
+                AlertDialog.Builder(this@GroupsActivity)
+                    .setTitle("🚫 Bloklangan foydalanuvchilar")
+                    .setItems(rows) { _, idx ->
+                        val b = res.bans[idx]
+                        lifecycleScope.launch {
+                            runCatching {
+                                val r = api.manageGroupMember(request = GroupManageMemberRequest(gid, b.userId, "unban"))
+                                Toast.makeText(this@GroupsActivity, r.message ?: "Blokdan chiqarildi", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    .setNegativeButton("Yopish", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun showGroupStatsDialog(gid: Int, logsOnly: Boolean) {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.getGroupStats(groupId = gid)
+                if (logsOnly) {
+                    val txt = if (res.logs.isEmpty()) "Jurnal bo'sh" else res.logs.joinToString("\n\n") { l ->
+                        "@${l.actorUsername} -> ${l.actionType}${l.targetUsername?.let { " @$it" }.orEmpty()}${l.details?.let { " • $it" }.orEmpty()}\n${l.createdAt}"
+                    }
+                    AlertDialog.Builder(this@GroupsActivity)
+                        .setTitle("🛡 Admin Harakatlari Jurnali")
+                        .setMessage(txt)
+                        .setPositiveButton("Yopish", null)
+                        .show()
+                } else {
+                    val s = res.stats
+                    val tops = res.topMembers.joinToString("\n") { "🏆 @${it.username}: ${it.msgCount} xabar" }
+                    val summary = "👥 A'zolar: ${s.membersCount} (Adminlar: ${s.adminsCount})\n" +
+                        "💬 Xabarlar: ${s.messagesCount} (7 kun: ${s.messages7d})\n" +
+                        "👁 Ko'rishlar: ${s.totalViews} • 📊 So'rovnomalar: ${s.pollsCount}\n" +
+                        "📩 So'rovlar: ${s.pendingRequestsCount} • 🚫 Bloklar: ${s.bansCount}\n\n$tops"
+                    AlertDialog.Builder(this@GroupsActivity)
+                        .setTitle("📊 Guruh/Kanal Statistikasi")
+                        .setMessage(summary)
+                        .setPositiveButton("Yopish", null)
+                        .show()
+                }
+            }.onFailure {
+                Toast.makeText(this@GroupsActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showEditGroupInfoDialog(g: GroupInfo, isOwner: Boolean) {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(44, 16, 44, 8)
         }
         val etName = EditText(this).apply { setText(g.name); hint = "Nomi" }
         val etDesc = EditText(this).apply { setText(g.description.orEmpty()); hint = "Tavsif" }
-        box.addView(etName)
-        box.addView(etDesc)
+        val etSlow = EditText(this).apply {
+            hint = "⏱ Slow Mode (soniya, masalan: 0, 15, 60)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(g.slowModeSec.toString())
+        }
+        val etRules = EditText(this).apply { setText(g.rulesText.orEmpty()); hint = "📜 Qoidalar"; minLines = 2 }
+        val etBanWords = EditText(this).apply { setText(g.bannedWords.orEmpty()); hint = "🚫 Taqiqlangan so'zlar (vergul bilan)" }
+        val chkPriv = CheckBox(this).apply { text = "🔐 Yopiq (admin tasdiqlaydi)"; isChecked = g.isPrivate }
+        val chkChannel = CheckBox(this).apply { text = "📢 Kanal rejimi"; isChecked = g.kind == "channel"; isEnabled = isOwner }
+        listOf(etName, etDesc, etSlow, etRules, etBanWords, chkPriv, chkChannel).forEach { box.addView(it) }
+
         AlertDialog.Builder(this)
-            .setTitle("Ma'lumotlarni tahrirlash")
+            .setTitle("📝 Sozlamalarni tahrirlash")
             .setView(box)
             .setPositiveButton("Saqlash") { _, _ ->
                 val name = etName.text.toString().trim()
-                val desc = etDesc.text.toString().trim()
                 if (name.length < 2) return@setPositiveButton
                 val api = RetrofitClient.getApiService(tokenManager)
                 lifecycleScope.launch {
                     runCatching {
-                        val r = api.updateGroupInfo(request = GroupUpdateInfoRequest(g.id, name, desc))
+                        val r = api.updateGroupInfo(
+                            request = GroupUpdateInfoRequest(
+                                groupId = g.id,
+                                name = name,
+                                description = etDesc.text.toString().trim(),
+                                kind = if (isOwner) (if (chkChannel.isChecked) "channel" else "group") else null,
+                                isPrivate = chkPriv.isChecked,
+                                slowModeSec = etSlow.text.toString().toIntOrNull() ?: 0,
+                                rulesText = etRules.text.toString().trim(),
+                                bannedWords = etBanWords.text.toString().trim()
+                            )
+                        )
                         Toast.makeText(this@GroupsActivity, r.message ?: "Yangilandi", Toast.LENGTH_SHORT).show()
                         openGroup(g.id)
                     }.onFailure {
@@ -468,10 +706,14 @@ class GroupsActivity : AppCompatActivity() {
         }
         val etName = EditText(this).apply { hint = "Nomi (2-80 belgi)" }
         val etDesc = EditText(this).apply { hint = "Tavsif (ixtiyoriy)" }
-        val chkChannel = CheckBox(this).apply { text = "Kanal (egasi va adminlar yozadi)" }
-        box.addView(etName)
-        box.addView(etDesc)
-        box.addView(chkChannel)
+        val chkChannel = CheckBox(this).apply { text = "📢 Kanal (egasi va adminlar yozadi)" }
+        val chkPrivate = CheckBox(this).apply { text = "🔐 Yopiq (qo'shilish tasdiq bilan)" }
+        val etSlow = EditText(this).apply {
+            hint = "⏱ Slow Mode (soniya, 0 = o'chiq)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText("0")
+        }
+        listOf(etName, etDesc, chkChannel, chkPrivate, etSlow).forEach { box.addView(it) }
 
         AlertDialog.Builder(this)
             .setTitle("Yangi guruh yoki kanal")
@@ -480,11 +722,12 @@ class GroupsActivity : AppCompatActivity() {
                 val name = etName.text.toString().trim()
                 val desc = etDesc.text.toString().trim()
                 val kind = if (chkChannel.isChecked) "channel" else "group"
+                val slow = etSlow.text.toString().toIntOrNull() ?: 0
                 if (name.length >= 2) {
                     val api = RetrofitClient.getApiService(tokenManager)
                     lifecycleScope.launch {
                         runCatching {
-                            val res = api.createGroup(request = GroupCreateRequest(name, desc, kind))
+                            val res = api.createGroup(request = GroupCreateRequest(name, desc, kind, chkPrivate.isChecked, slow))
                             openGroup(res.groupId)
                         }.onFailure {
                             Toast.makeText(this@GroupsActivity, it.localizedMessage ?: "Xatolik", Toast.LENGTH_SHORT).show()
@@ -540,12 +783,15 @@ class GroupsActivity : AppCompatActivity() {
                 b.tvCardBadge.text = if (g.kind == "channel") "📢" else "👥"
                 val flags = buildString {
                     if (g.isVerified) append(" ✓")
+                    if (g.isPrivate) append(" 🔐")
                     if (g.isFrozen) append(" 🔒")
                     if (g.isMuted) append(" 🔇")
                 }
                 b.tvCardTitle.text = "${g.name}$flags"
                 b.tvCardSubtitle.text = g.description.orEmpty().ifBlank { if (g.kind == "channel") "Kanal" else "Guruh" }
-                b.tvCardMeta.text = "${g.membersCount} a'zo • @${g.ownerUsername.orEmpty()}"
+                val reqBadge = if (g.pendingRequestsCount > 0) " • 📩 ${g.pendingRequestsCount}" else ""
+                val slowBadge = if (g.slowModeSec > 0) " • ⏱ ${g.slowModeSec}s" else ""
+                b.tvCardMeta.text = "${g.membersCount} a'zo$reqBadge$slowBadge • @${g.ownerUsername.orEmpty()}"
                 b.root.setOnClickListener { onClick(g) }
             }
         }
@@ -580,7 +826,6 @@ class GroupsActivity : AppCompatActivity() {
                     if (m.isMine) R.drawable.bg_bubble_mine else R.drawable.bg_bubble_other
                 )
                 b.tvMsgReplyQuote.visibility = View.GONE
-                b.tvMsgReactions.visibility = View.GONE
                 b.tvMsgSticker.visibility = View.GONE
                 b.ivMsgStickerGif.visibility = View.GONE
                 b.msgViewOnceBox.visibility = View.GONE
@@ -590,7 +835,14 @@ class GroupsActivity : AppCompatActivity() {
 
                 b.tvMsgText.visibility = View.VISIBLE
                 b.tvMsgText.text = if (m.content.isNotBlank()) "@${m.username}: ${m.content}" else "@${m.username}"
-                b.tvMsgMeta.text = m.createdAt
+                b.tvMsgMeta.text = "${m.createdAt}${if (m.isEdited) " (tahr.)" else ""} • 👁 ${m.viewsCount}"
+
+                if (m.reactions.isNotEmpty()) {
+                    b.tvMsgReactions.visibility = View.VISIBLE
+                    b.tvMsgReactions.text = m.reactions.joinToString("  ") { "${it.emoji} ${it.count}" }
+                } else {
+                    b.tvMsgReactions.visibility = View.GONE
+                }
 
                 val poll = m.poll
                 if (poll != null && poll.options.isNotEmpty()) {

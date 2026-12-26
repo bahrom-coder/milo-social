@@ -1661,11 +1661,17 @@ async function loadAdminCommunities() {
 
                 const sub = document.createElement('div');
                 sub.className = 'muted';
-                sub.textContent = `Egasi: @${g.owner_username} • A'zolar: ${g.members_count} • Xabarlar: ${g.messages_count}${g.invite_token ? ' • Kod: ' + g.invite_token : ''}`;
+                sub.textContent = `Egasi: @${g.owner_username} • A'zolar: ${g.members_count} • Xabarlar: ${g.messages_count} • 👁 ${g.total_views || 0}${g.is_private ? ' • 🔐 Yopiq' : ''}${g.slow_mode_sec > 0 ? ' • ⏱ ' + g.slow_mode_sec + 's' : ''}${g.invite_token ? ' • Kod: ' + g.invite_token : ''}`;
                 info.append(title, sub);
 
                 const acts = document.createElement('div');
                 acts.className = 'admin-actions';
+
+                const inspectBtn = document.createElement('button');
+                inspectBtn.type = 'button';
+                inspectBtn.className = 'btn btn-primary btn-xs';
+                inspectBtn.textContent = '⚙ Boshqarish';
+                inspectBtn.onclick = () => openAdminGroupInspectModal(g);
 
                 const verBtn = document.createElement('button');
                 verBtn.type = 'button';
@@ -1707,13 +1713,143 @@ async function loadAdminCommunities() {
                     await loadAdminCommunities();
                 };
 
-                acts.append(verBtn, frzBtn, msgsBtn, delBtn);
+                acts.append(inspectBtn, verBtn, frzBtn, msgsBtn, delBtn);
                 row.append(info, acts);
                 groupsList.appendChild(row);
             });
         }
     } catch (err) {
         showToast(err.message);
+    }
+}
+
+async function openAdminGroupInspectModal(group) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '620px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '10px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = `🛡 Platforma Boshqaruvi — ${group.name}`;
+    const cls = document.createElement('button');
+    cls.type = 'button';
+    cls.className = 'btn btn-ghost btn-xs';
+    cls.textContent = '×';
+    cls.onclick = () => backdrop.remove();
+    hd.append(ttl, cls);
+
+    const body = document.createElement('div');
+    body.style.cssText = 'display:grid;gap:12px;max-height:74vh;overflow-y:auto;';
+    body.textContent = 'Yuklanmoqda...';
+    box.append(hd, body);
+    backdrop.appendChild(box);
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    document.body.appendChild(backdrop);
+
+    try {
+        const res = await apiFetch(`admin.php?action=group_overview&group_id=${group.id}`);
+        const g = res.group || group;
+        body.textContent = '';
+
+        const form = document.createElement('form');
+        form.className = 'verify-box';
+        form.style.cssText = 'display:grid;gap:8px;margin:0;';
+        const nInp = document.createElement('input');
+        nInp.className = 'admin-input';
+        nInp.value = g.name || '';
+        nInp.placeholder = 'Nomi';
+        const dInp = document.createElement('input');
+        dInp.className = 'admin-input';
+        dInp.value = g.description || '';
+        dInp.placeholder = 'Tavsif';
+        const ownerInp = document.createElement('input');
+        ownerInp.className = 'admin-input';
+        ownerInp.placeholder = `Egasini o'zgartirish (@yangi_username, hozir: @${g.owner_username})`;
+
+        const rowSel = document.createElement('div');
+        rowSel.className = 'schedule-row';
+        const kSel = document.createElement('select');
+        kSel.className = 'admin-input';
+        kSel.innerHTML = '<option value="group">👥 Guruh</option><option value="channel">📢 Kanal</option>';
+        kSel.value = g.kind || 'group';
+        const sSel = document.createElement('select');
+        sSel.className = 'admin-input';
+        sSel.innerHTML = '<option value="0">⏱ Slow Mode: 0s</option><option value="5">⏱ 5s</option><option value="15">⏱ 15s</option><option value="30">⏱ 30s</option><option value="60">⏱ 60s</option><option value="300">⏱ 300s</option>';
+        sSel.value = String(g.slow_mode_sec || 0);
+        rowSel.append(kSel, sSel);
+
+        const flagsRow = document.createElement('div');
+        flagsRow.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap;font-size:0.84rem;';
+        const chkVer = document.createElement('input'); chkVer.type = 'checkbox'; chkVer.checked = Boolean(g.is_verified);
+        const chkFrz = document.createElement('input'); chkFrz.type = 'checkbox'; chkFrz.checked = Boolean(g.is_frozen);
+        const chkPrv = document.createElement('input'); chkPrv.type = 'checkbox'; chkPrv.checked = Boolean(g.is_private);
+        [['✓ Rasmiy', chkVer], ['🔒 Muzlatish', chkFrz], ['🔐 Yopiq', chkPrv]].forEach(([lbl, chk]) => {
+            const lb = document.createElement('label');
+            lb.style.cssText = 'display:inline-flex;align-items:center;gap:5px;';
+            lb.append(chk, document.createTextNode(lbl));
+            flagsRow.appendChild(lb);
+        });
+
+        const bwInp = document.createElement('input');
+        bwInp.className = 'admin-input';
+        bwInp.value = g.banned_words || '';
+        bwInp.placeholder = 'Taqiqlangan so\'zlar (vergul bilan)';
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'submit';
+        saveBtn.className = 'btn btn-primary btn-sm';
+        saveBtn.textContent = 'Admin Sozlamalarini Saqlash';
+        form.onsubmit = async (ev) => {
+            ev.preventDefault();
+            try {
+                const sv = await apiFetch('admin.php?action=update_group_admin_settings', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        group_id: g.id,
+                        name: nInp.value.trim(),
+                        description: dInp.value.trim(),
+                        kind: kSel.value,
+                        slow_mode_sec: Number(sSel.value || 0),
+                        is_verified: chkVer.checked,
+                        is_frozen: chkFrz.checked,
+                        is_private: chkPrv.checked,
+                        banned_words: bwInp.value.trim(),
+                        transfer_owner_username: ownerInp.value.trim(),
+                    }),
+                });
+                showToast(sv.message);
+                backdrop.remove();
+                await loadAdminCommunities();
+            } catch (err) { showToast(err.message); }
+        };
+        form.append(nInp, dInp, rowSel, flagsRow, bwInp, ownerInp, saveBtn);
+        body.appendChild(form);
+
+        const memTitle = document.createElement('strong');
+        memTitle.textContent = `👥 A'zolar (${(res.members || []).length}) • 🚫 Bloklanganlar (${(res.bans || []).length})`;
+        body.appendChild(memTitle);
+        (res.members || []).slice(0, 12).forEach((m) => {
+            const mr = document.createElement('div');
+            mr.className = 'admin-row';
+            mr.textContent = `@${m.username} (${m.role})${m.muted_until ? ' • 🔇 ' + m.muted_until : ''}`;
+            body.appendChild(mr);
+        });
+
+        const logTitle = document.createElement('strong');
+        logTitle.textContent = `🛡 Oxirgi Guruh Admin Jurnali (${(res.logs || []).length})`;
+        body.appendChild(logTitle);
+        (res.logs || []).slice(0, 12).forEach((l) => {
+            const lr = document.createElement('div');
+            lr.className = 'group-log-row';
+            lr.textContent = `@${l.actor_username} -> ${l.action_type}${l.target_username ? ' @' + l.target_username : ''}${l.details ? ' (' + l.details + ')' : ''}`;
+            body.appendChild(lr);
+        });
+    } catch (err) {
+        body.textContent = err.message;
     }
 }
 
