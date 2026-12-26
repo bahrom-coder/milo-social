@@ -111,6 +111,10 @@ function bindAdminUiEvents() {
     if (commBtn) commBtn.addEventListener('click', loadAdminCommunities);
     const commSearch = document.getElementById('adminCommunitySearch');
     if (commSearch) commSearch.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadAdminCommunities(); });
+    const commKindFilter = document.getElementById('adminGroupKindFilter');
+    if (commKindFilter) commKindFilter.addEventListener('change', loadAdminCommunities);
+    const createOffGroupBtn = document.getElementById('adminCreateOfficialGroupBtn');
+    if (createOffGroupBtn) createOffGroupBtn.addEventListener('click', openCreateOfficialGroupModal);
 
     const payBtn = document.getElementById('adminPayFilterBtn');
     if (payBtn) payBtn.addEventListener('click', loadAdminPayments);
@@ -1595,7 +1599,8 @@ async function loadAdminCommunities() {
     if (!clubsList || !groupsList) return;
     try {
         const q = (document.getElementById('adminCommunitySearch')?.value || '').trim();
-        const res = await apiFetch(`admin.php?action=communities&q=${encodeURIComponent(q)}`);
+        const kind = (document.getElementById('adminGroupKindFilter')?.value || 'all').trim();
+        const res = await apiFetch(`admin.php?action=communities&q=${encodeURIComponent(q)}&kind=${encodeURIComponent(kind)}`);
 
         const clubs = res.clubs || [];
         clubsList.textContent = '';
@@ -1637,12 +1642,60 @@ async function loadAdminCommunities() {
                 row.className = 'admin-row';
                 const info = document.createElement('div');
                 const title = document.createElement('strong');
-                const kindLabel = g.kind === 'channel' ? 'Kanal' : 'Guruh';
+                const kindLabel = g.kind === 'channel' ? '📢 Kanal' : '👥 Guruh';
                 title.textContent = `${kindLabel}: ${g.name}`;
+                if (g.is_verified) {
+                    const vb = document.createElement('span');
+                    vb.className = 'verified-pill';
+                    vb.style.marginLeft = '6px';
+                    vb.textContent = '✓ Rasmiy';
+                    title.appendChild(vb);
+                }
+                if (g.is_frozen) {
+                    const fb = document.createElement('span');
+                    fb.className = 'verified-pill';
+                    fb.style.cssText = 'margin-left:6px;background:rgba(239,68,68,0.16);color:#ef4444;';
+                    fb.textContent = '🔒 Muzlatilgan';
+                    title.appendChild(fb);
+                }
+
                 const sub = document.createElement('div');
                 sub.className = 'muted';
-                sub.textContent = `Egasi: @${g.owner_username} • A'zolar: ${g.members_count} • Xabarlar: ${g.messages_count}`;
+                sub.textContent = `Egasi: @${g.owner_username} • A'zolar: ${g.members_count} • Xabarlar: ${g.messages_count}${g.invite_token ? ' • Kod: ' + g.invite_token : ''}`;
                 info.append(title, sub);
+
+                const acts = document.createElement('div');
+                acts.className = 'admin-actions';
+
+                const verBtn = document.createElement('button');
+                verBtn.type = 'button';
+                verBtn.className = `btn btn-xs ${g.is_verified ? 'btn-primary' : 'btn-secondary'}`;
+                verBtn.textContent = g.is_verified ? '✓ Tasdiqlangan' : 'Tasdiqlash';
+                verBtn.onclick = async () => {
+                    try {
+                        const r = await apiFetch('admin.php?action=toggle_group_verify', { method: 'POST', body: JSON.stringify({ group_id: g.id }) });
+                        showToast(r.message);
+                        await loadAdminCommunities();
+                    } catch (err) { showToast(err.message); }
+                };
+
+                const frzBtn = document.createElement('button');
+                frzBtn.type = 'button';
+                frzBtn.className = `btn btn-xs ${g.is_frozen ? 'btn-danger' : 'btn-ghost'}`;
+                frzBtn.textContent = g.is_frozen ? '🔓 Ochish' : '🔒 Muzlatish';
+                frzBtn.onclick = async () => {
+                    try {
+                        const r = await apiFetch('admin.php?action=toggle_group_freeze', { method: 'POST', body: JSON.stringify({ group_id: g.id }) });
+                        showToast(r.message);
+                        await loadAdminCommunities();
+                    } catch (err) { showToast(err.message); }
+                };
+
+                const msgsBtn = document.createElement('button');
+                msgsBtn.type = 'button';
+                msgsBtn.className = 'btn btn-secondary btn-xs';
+                msgsBtn.textContent = '💬 Xabarlar';
+                msgsBtn.onclick = () => openAdminGroupMessagesModal(g);
 
                 const delBtn = document.createElement('button');
                 delBtn.type = 'button';
@@ -1653,13 +1706,153 @@ async function loadAdminCommunities() {
                     showToast('Guruh/Kanal o\'chirildi');
                     await loadAdminCommunities();
                 };
-                row.append(info, delBtn);
+
+                acts.append(verBtn, frzBtn, msgsBtn, delBtn);
+                row.append(info, acts);
                 groupsList.appendChild(row);
             });
         }
     } catch (err) {
         showToast(err.message);
     }
+}
+
+async function openAdminGroupMessagesModal(group) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '560px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '10px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = `💬 ${group.name} — Xabarlar moderatsiyasi`;
+    const cls = document.createElement('button');
+    cls.type = 'button';
+    cls.className = 'btn btn-ghost btn-xs';
+    cls.textContent = '×';
+    cls.onclick = () => backdrop.remove();
+    hd.append(ttl, cls);
+
+    const listEl = document.createElement('div');
+    listEl.style.cssText = 'display:grid;gap:8px;max-height:380px;overflow-y:auto;';
+    listEl.textContent = 'Yuklanmoqda...';
+    box.append(hd, listEl);
+    backdrop.appendChild(box);
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    document.body.appendChild(backdrop);
+
+    const loadMsgs = async () => {
+        try {
+            const res = await apiFetch(`admin.php?action=group_messages&group_id=${group.id}`);
+            const msgs = Array.isArray(res.messages) ? res.messages : [];
+            listEl.textContent = '';
+            if (!msgs.length) {
+                listEl.appendChild(createEmptyNote('Bu guruh/kanalda xabarlar yo\'q.'));
+                return;
+            }
+            msgs.forEach((m) => {
+                const r = document.createElement('div');
+                r.className = 'admin-row';
+                const info = document.createElement('div');
+                const who = document.createElement('strong');
+                who.style.fontSize = '0.84rem';
+                who.textContent = `@${m.username} • ${m.created_at}`;
+                const txt = document.createElement('div');
+                txt.style.fontSize = '0.84rem';
+                txt.textContent = m.content || (m.file_name ? `📎 ${m.file_name}` : '[Media/So\'rovnoma]');
+                info.append(who, txt);
+
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'btn btn-ghost btn-xs btn-danger-text';
+                del.textContent = 'O\'chirish';
+                del.onclick = async () => {
+                    try {
+                        const d = await apiFetch('admin.php?action=delete_group_message', {
+                            method: 'POST',
+                            body: JSON.stringify({ message_id: m.id }),
+                        });
+                        showToast(d.message);
+                        await loadMsgs();
+                        await loadAdminCommunities();
+                    } catch (err) { showToast(err.message); }
+                };
+                r.append(info, del);
+                listEl.appendChild(r);
+            });
+        } catch (err) {
+            listEl.textContent = err.message;
+        }
+    };
+    loadMsgs();
+}
+
+function openCreateOfficialGroupModal() {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '420px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '10px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = '✓ Rasmiy Kanal yoki Guruh yaratish';
+    const cls = document.createElement('button');
+    cls.type = 'button';
+    cls.className = 'btn btn-ghost btn-xs';
+    cls.textContent = '×';
+    cls.onclick = () => backdrop.remove();
+    hd.append(ttl, cls);
+
+    const form = document.createElement('form');
+    form.style.cssText = 'display:grid;gap:10px;';
+    const nameInp = document.createElement('input');
+    nameInp.type = 'text';
+    nameInp.className = 'admin-input';
+    nameInp.placeholder = 'Nomi (masalan: Milo Yangiliklari)';
+    nameInp.required = true;
+    const descInp = document.createElement('input');
+    descInp.type = 'text';
+    descInp.className = 'admin-input';
+    descInp.placeholder = 'Tavsif (ixtiyoriy)';
+    const kindSel = document.createElement('select');
+    kindSel.className = 'admin-input';
+    kindSel.innerHTML = '<option value="channel">📢 Rasmiy Kanal</option><option value="group">👥 Rasmiy Guruh</option>';
+    const subBtn = document.createElement('button');
+    subBtn.type = 'submit';
+    subBtn.className = 'btn btn-primary btn-sm';
+    subBtn.textContent = '✓ Tasdiqlangan holda yaratish';
+
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        subBtn.disabled = true;
+        try {
+            const res = await apiFetch('admin.php?action=create_official_group', {
+                method: 'POST',
+                body: JSON.stringify({
+                    name: nameInp.value.trim(),
+                    description: descInp.value.trim(),
+                    kind: kindSel.value,
+                }),
+            });
+            showToast(res.message);
+            backdrop.remove();
+            await loadAdminCommunities();
+        } catch (err) {
+            showToast(err.message);
+            subBtn.disabled = false;
+        }
+    };
+    form.append(nameInp, descInp, kindSel, subBtn);
+    box.append(hd, form);
+    backdrop.appendChild(box);
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    document.body.appendChild(backdrop);
 }
 
 async function loadAdminPayments() {

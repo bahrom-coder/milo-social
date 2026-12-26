@@ -306,6 +306,27 @@
             app:strokeColor="@color/pill_stroke" />
 
         <Button
+            android:id="@+id/btnCreateOfficialGroup"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingHorizontal="12dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp"
+            android:text="+ Rasmiy Kanal"
+            android:textAllCaps="false"
+            android:textColor="@color/brand_primary"
+            android:textSize="12sp"
+            android:visibility="gone"
+            app:cornerRadius="20dp"
+            app:strokeColor="@color/pill_stroke" />
+
+        <Button
             android:id="@+id/btnCreatePromo"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="wrap_content"

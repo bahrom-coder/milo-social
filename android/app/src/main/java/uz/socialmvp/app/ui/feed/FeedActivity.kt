@@ -64,6 +64,7 @@ import uz.socialmvp.app.ui.admin.AdminActivity
 import uz.socialmvp.app.ui.auth.LockScreenActivity
 import uz.socialmvp.app.ui.auth.LoginActivity
 import uz.socialmvp.app.ui.clubs.ClubsActivity
+import uz.socialmvp.app.ui.common.GlobalAudioManager
 import uz.socialmvp.app.ui.common.SheetAction
 import uz.socialmvp.app.ui.common.showGiftCelebration
 import uz.socialmvp.app.ui.common.showModernBottomSheet
@@ -210,6 +211,7 @@ class FeedActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        GlobalAudioManager.attachMiniBar(this, bottomMarginDp = 64)
         if (refreshShopOnResume) {
             refreshShopOnResume = false
             ShopStyleHelper.applyAvatarFrame(binding.ivTopAvatar, viewModel.tokenManager.getEquippedFrame(), borderDp = 2)
@@ -1422,17 +1424,8 @@ class FeedActivity : AppCompatActivity() {
 
     private fun playPostAudio(relPath: String?) {
         if (relPath.isNullOrBlank()) return
-        runCatching {
-            feedMediaPlayer?.release()
-            feedMediaPlayer = MediaPlayer().apply {
-                setDataSource(RetrofitClient.resolveUrl(relPath, viewModel.tokenManager))
-                setOnPreparedListener { it.start() }
-                prepareAsync()
-            }
-            Toast.makeText(this, "🎧 Audio ijro etilmoqda...", Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            Toast.makeText(this, "Audioni ochib bo'lmadi", Toast.LENGTH_SHORT).show()
-        }
+        val url = RetrofitClient.resolveUrl(relPath, viewModel.tokenManager)
+        GlobalAudioManager.play(this, url, "🎙 Ovozli post")
     }
 
     private fun showV7ExtrasMenu() {

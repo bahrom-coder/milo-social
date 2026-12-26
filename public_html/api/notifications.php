@@ -8,25 +8,30 @@ $user   = getAuthUser(true);
 
 try {
     $pdo = getDB();
-
-    if ($method === 'GET') {
-        $action = strtolower(trim((string) ($_GET['action'] ?? '')));
-        if ($action === 'vapid_public_key') {
-            jsonResponse(['success' => true, 'vapid_public_key' => VAPID_PUBLIC_KEY]);
+    executeWithSchemaSync($pdo, static function () use ($pdo, $method, $user): void {
+        if ($method === 'GET') {
+            $action = strtolower(trim((string) ($_GET['action'] ?? '')));
+            if ($action === 'vapid_public_key') {
+                jsonResponse(['success' => true, 'vapid_public_key' => VAPID_PUBLIC_KEY]);
+            } elseif ($action === 'preferences') {
+                handleNotificationPreferences($pdo, (int) $user['id'], 'GET', []);
+            }
+            handleGetNotifications($pdo, (int) $user['id']);
         }
-        handleGetNotifications($pdo, (int) $user['id']);
-    }
 
-    $input  = getRequestData();
-    $action = strtolower(trim((string) ($_GET['action'] ?? $input['action'] ?? 'read')));
+        $input  = getRequestData();
+        $action = strtolower(trim((string) ($_GET['action'] ?? $input['action'] ?? 'read')));
 
-    if ($action === 'register_fcm') {
-        handleRegisterFcm($pdo, (int) $user['id'], $input);
-    } elseif ($action === 'subscribe_web_push') {
-        handleSubscribeWebPush($pdo, (int) $user['id'], $input);
-    } else {
-        handleMarkAsRead($pdo, (int) $user['id'], $input);
-    }
+        if ($action === 'register_fcm') {
+            handleRegisterFcm($pdo, (int) $user['id'], $input);
+        } elseif ($action === 'subscribe_web_push') {
+            handleSubscribeWebPush($pdo, (int) $user['id'], $input);
+        } elseif ($action === 'preferences') {
+            handleNotificationPreferences($pdo, (int) $user['id'], 'POST', $input);
+        } else {
+            handleMarkAsRead($pdo, (int) $user['id'], $input);
+        }
+    }, 'Notifications');
 } catch (PDOException $e) {
     error_log('Notifications PDO error: ' . $e->getMessage());
     jsonError('Ma\'lumotlar bazasi xatoligi yuz berdi', 500);
@@ -189,4 +194,34 @@ function handleSubscribeWebPush(PDO $pdo, int $userId, array $input): never
     ]);
 
     jsonResponse(['success' => true, 'message' => 'Web Push obunasi saqlandi']);
+}
+
+function handleNotificationPreferences(PDO $pdo, int $userId, string $method, array $input): never
+{
+    $current = getUserNotificationPrefs($pdo, $userId);
+    if ($method === 'GET') {
+        $mChats = (int) $pdo->query("SELECT COUNT(*) FROM conversation_prefs WHERE user_id = {$userId} AND is_muted = 1")->fetchColumn();
+        $mGrps  = (int) $pdo->query("SELECT COUNT(*) FROM chat_group_members WHERE user_id = {$userId} AND is_muted = 1")->fetchColumn();
+        jsonResponse([
+            'success'      => true,
+            'prefs'        => $current,
+            'muted_chats'  => $mChats,
+            'muted_groups' => $mGrps,
+        ]);
+    }
+
+    $updated = [];
+    foreach ($current as $k => $val) {
+        $updated[$k] = array_key_exists($k, $input) ? (bool) $input[$k] : $val;
+    }
+    $pdo->prepare('UPDATE users SET notif_prefs = :np WHERE id = :id')
+        ->execute([':np' => json_encode($updated), ':id' => $userId]);
+
+    jsonResponse([
+        'success' => true,
+        'prefs'   => $updated,
+        'message' => !empty($updated['dnd'])
+            ? '🔕 "Bezovta qilmaslik" (DND) rejimi yoqildi!'
+            : 'Bildirishnoma sozlamalari saqlandi!',
+    ]);
 }

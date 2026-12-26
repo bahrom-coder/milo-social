@@ -35,6 +35,8 @@ try {
             handlePinMessage($pdo, $userId, $input);
         } elseif ($action === 'archive') {
             handleArchiveConversation($pdo, $userId, $input);
+        } elseif ($action === 'mute') {
+            handleMuteConversation($pdo, $userId, $input);
         } elseif ($action === 'forward') {
             handleForwardMessage($pdo, $userId, $input);
         } elseif ($action === 'view_once') {
@@ -65,6 +67,7 @@ function handleListConversations(PDO $pdo, int $userId): never
                 (u.last_seen_at IS NOT NULL AND TIMESTAMPDIFF(SECOND, u.last_seen_at, NOW()) <= 120) AS partner_online,
                 u.last_seen_at AS partner_last_seen,
                 COALESCE(cp.is_archived, 0) AS is_archived,
+                COALESCE(cp.is_muted, 0) AS is_muted,
                 m.id AS last_message_id,
                 m.content AS last_content,
                 m.image_path AS last_image,
@@ -111,6 +114,7 @@ function handleListConversations(PDO $pdo, int $userId): never
         'partner_online'    => (bool) ((int) $r['partner_online']),
         'partner_last_seen' => $r['partner_last_seen'] !== null ? (string) $r['partner_last_seen'] : null,
         'is_archived'       => (bool) ((int) ($r['is_archived'] ?? 0)),
+        'is_muted'          => (bool) ((int) ($r['is_muted'] ?? 0)),
         'last_message'      => (string) ($r['last_content'] !== '' ? $r['last_content'] : (!empty($r['last_sticker']) ? '[Stiker]' : (!empty($r['last_video_note']) ? '[Video doira]' : (!empty($r['last_file_name']) ? ('[Fayl: ' . $r['last_file_name'] . ']') : ($r['last_audio'] ? '[Ovozli xabar]' : ($r['last_image'] ? '[Rasm]' : '[Xabar]')))))),
         'last_sender_id'    => (int) $r['last_sender_id'],
         'last_is_read'      => (bool) ((int) $r['last_is_read']),
@@ -223,6 +227,10 @@ function handleGetThread(PDO $pdo, int $userId, int $partnerId): never
         'preview' => (string) ($pinRow['content'] !== '' ? mb_substr((string) $pinRow['content'], 0, 90, 'UTF-8') : (!empty($pinRow['file_name']) ? ('Fayl: ' . $pinRow['file_name']) : (!empty($pinRow['video_note_path']) ? 'Video doiracha' : '[Media]'))),
     ] : null;
 
+    $muteSt = $pdo->prepare('SELECT is_muted FROM conversation_prefs WHERE user_id = :u AND partner_id = :p LIMIT 1');
+    $muteSt->execute([':u' => $userId, ':p' => $partnerId]);
+    $partnerMuted = (int) ($muteSt->fetchColumn() ?: 0) === 1;
+
     jsonResponse([
         'success' => true,
         'partner' => [
@@ -231,6 +239,7 @@ function handleGetThread(PDO $pdo, int $userId, int $partnerId): never
             'avatar_path'  => $partner['avatar_path'] !== null ? (string) $partner['avatar_path'] : null,
             'is_online'    => (bool) ((int) $partner['is_online']),
             'is_typing'    => (bool) ((int) $partner['is_typing']),
+            'is_muted'     => $partnerMuted,
             'last_seen_at' => $partner['last_seen_at'] !== null ? (string) $partner['last_seen_at'] : null,
         ],
         'pinned_message'   => $pinnedMessage,
@@ -605,6 +614,32 @@ function handleArchiveConversation(PDO $pdo, int $userId, array $input): never
         ':a' => $archived,
     ]);
     jsonResponse(['success' => true, 'is_archived' => $archived === 1]);
+}
+
+function handleMuteConversation(PDO $pdo, int $userId, array $input): never
+{
+    $partnerId = (int) ($input['partner_id'] ?? 0);
+    if ($partnerId <= 0 || $partnerId === $userId) jsonError('partner_id kerak', 422);
+
+    $curSt = $pdo->prepare('SELECT is_muted FROM conversation_prefs WHERE user_id = :u AND partner_id = :p LIMIT 1');
+    $curSt->execute([':u' => $userId, ':p' => $partnerId]);
+    $curMuted = (int) ($curSt->fetchColumn() ?: 0);
+    $muted = array_key_exists('is_muted', $input) ? (!empty($input['is_muted']) ? 1 : 0) : (1 - $curMuted);
+
+    $pdo->prepare(
+        'INSERT INTO conversation_prefs (user_id, partner_id, is_muted) VALUES (:u, :p, :m)
+         ON DUPLICATE KEY UPDATE is_muted = VALUES(is_muted)'
+    )->execute([
+        ':u' => $userId,
+        ':p' => $partnerId,
+        ':m' => $muted,
+    ]);
+
+    jsonResponse([
+        'success'  => true,
+        'is_muted' => $muted === 1,
+        'message'  => $muted === 1 ? '🔇 Chat bildirishnomalari ovozsiz qilindi' : '🔔 Chat bildirishnomalari yoqildi',
+    ]);
 }
 
 function handleForwardMessage(PDO $pdo, int $userId, array $input): never

@@ -1180,6 +1180,7 @@ async function initAuthenticatedShell() {
     if (typeof initPaymentsTopbar === 'function') initPaymentsTopbar(meUser);
     if (isFeatureOn('messages_enabled')) refreshDmBadge();
     if (isFeatureOn('calls_enabled')) setupIncomingCallPolling();
+    if (typeof setupPersistentMiniAudio === 'function') setupPersistentMiniAudio();
     startSseStream();
     return meUser;
 }
@@ -1375,6 +1376,11 @@ function setupUserProfileMenu(meUser) {
             openWalletModal();
         }));
     }
+
+    panel.appendChild(makeMenuLink('bell', 'Bildirishnoma sozlamalari (DND)', null, (_e, _el, done) => {
+        done();
+        if (typeof openNotificationPrefsModal === 'function') openNotificationPrefsModal();
+    }));
 
     if (meUser.role === 'admin') {
         panel.appendChild(makeMenuLink('shield', 'Admin Panel', 'admin.html'));
@@ -1610,6 +1616,21 @@ function setupNotifications() {
     });
 
     if (markAllBtn) {
+        const hdr = markAllBtn.parentElement;
+        if (hdr && !document.getElementById('notifSettingsBtn')) {
+            const gearBtn = document.createElement('button');
+            gearBtn.type = 'button';
+            gearBtn.id = 'notifSettingsBtn';
+            gearBtn.className = 'btn btn-ghost btn-xs';
+            gearBtn.title = 'Bildirishnoma sozlamalari & DND';
+            gearBtn.textContent = '⚙ Sozlamalar';
+            gearBtn.onclick = (e) => {
+                e.stopPropagation();
+                panel.classList.add('hidden');
+                openNotificationPrefsModal();
+            };
+            hdr.insertBefore(gearBtn, markAllBtn);
+        }
         markAllBtn.addEventListener('click', async () => {
             try {
                 const res = await apiFetch('notifications.php?action=read', {
@@ -1637,6 +1658,113 @@ function setupNotifications() {
         refreshNotifications(false);
         refreshDmBadge();
     }, 25000);
+}
+
+async function openNotificationPrefsModal() {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '430px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '10px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = '🔔 Bildirishnomalar & Bezovta qilmaslik';
+    const cls = document.createElement('button');
+    cls.type = 'button';
+    cls.className = 'btn btn-ghost btn-xs';
+    cls.textContent = '×';
+    cls.onclick = () => backdrop.remove();
+    hd.append(ttl, cls);
+
+    const body = document.createElement('div');
+    body.textContent = 'Sozlamalar yuklanmoqda...';
+    box.append(hd, body);
+    backdrop.appendChild(box);
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    document.body.appendChild(backdrop);
+
+    try {
+        const res = await apiFetch('notifications.php?action=preferences');
+        const prefs = Object.assign({
+            likes: true,
+            comments: true,
+            follows: true,
+            messages: true,
+            live: true,
+            market: true,
+            dnd: false,
+        }, res.prefs || {});
+
+        body.textContent = '';
+        const list = document.createElement('div');
+        list.style.cssText = 'display:grid;gap:8px;';
+
+        const fields = [
+            ['dnd', '🔕 Bezovta qilmaslik (DND)', 'Vaqtincha barcha bildirishnomalarni o\'chirish'],
+            ['messages', '✉️ Shaxsiy xabarlar', 'Yangi DM xabar kelganda'],
+            ['likes', '❤️ Layklar va reaksiyalar', 'Postingizga layk bosilganda'],
+            ['comments', '💬 Izohlar va eslatmalar', 'Izoh yoki @mention bo\'lganda'],
+            ['follows', '👥 Obunachilar', 'Yangi obuna yoki so\'rov'],
+            ['live', '📺 Jonli efirlar', 'Kuzatuvchilaringiz efir ochganda'],
+            ['market', '🛍 Donat va Bozor', 'Donat, sovg\'a yoki buyurtma'],
+        ];
+
+        const checks = {};
+        fields.forEach(([key, label, subText]) => {
+            const row = document.createElement('label');
+            row.className = 'notif-pref-row';
+            const left = document.createElement('div');
+            const st = document.createElement('strong');
+            st.style.fontSize = '0.88rem';
+            st.style.display = 'block';
+            st.textContent = label;
+            const sm = document.createElement('small');
+            sm.className = 'muted';
+            sm.textContent = subText;
+            left.append(st, sm);
+
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = Boolean(prefs[key]);
+            checks[key] = cb;
+            row.append(left, cb);
+            list.appendChild(row);
+        });
+
+        const statNote = document.createElement('p');
+        statNote.className = 'muted';
+        statNote.style.cssText = 'font-size:0.8rem;margin:6px 0 10px;';
+        statNote.textContent = `Ovozsiz qilingan suhbatlar: ${res.muted_chats || 0} • Guruh/Kanallar: ${res.muted_groups || 0}`;
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'btn btn-primary btn-sm';
+        saveBtn.style.width = '100%';
+        saveBtn.textContent = 'Saqlash';
+        saveBtn.onclick = async () => {
+            saveBtn.disabled = true;
+            const payload = {};
+            Object.keys(checks).forEach((k) => { payload[k] = checks[k].checked; });
+            try {
+                const sv = await apiFetch('notifications.php?action=preferences', {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                });
+                showToast(sv.message);
+                backdrop.remove();
+            } catch (err) {
+                showToast(err.message);
+                saveBtn.disabled = false;
+            }
+        };
+
+        body.append(list, statNote, saveBtn);
+    } catch (err) {
+        body.textContent = err.message;
+    }
 }
 
 function renderNotifications(items, list, badge, panel) {
@@ -5643,6 +5771,13 @@ async function loadConversations() {
                 nameWrap.appendChild(dot);
             }
             nameWrap.appendChild(document.createTextNode(`@${c.partner_username}`));
+            if (c.is_muted) {
+                const mTag = document.createElement('span');
+                mTag.className = 'mute-badge';
+                mTag.title = 'Ovozsiz suhbat';
+                mTag.textContent = '🔇';
+                nameWrap.appendChild(mTag);
+            }
             top.appendChild(nameWrap);
 
             if (c.unread_count > 0) {
@@ -5715,6 +5850,8 @@ async function openChatThread(partnerId) {
         const callActions = document.getElementById('chatCallActions');
         const audioBtn = document.getElementById('chatAudioCallBtn');
         const videoBtn = document.getElementById('chatVideoCallBtn');
+        const muteBtn = document.getElementById('chatMuteToggleBtn');
+        const transferBtn = document.getElementById('chatTransferBtn');
         if (callActions && audioBtn && videoBtn) {
             callActions.classList.remove('hidden');
             const callsOn = isFeatureOn('calls_enabled');
@@ -5722,6 +5859,35 @@ async function openChatThread(partnerId) {
             videoBtn.classList.toggle('hidden', !callsOn);
             audioBtn.href = `call.html?user_id=${partnerId}&type=audio&role=caller&peer=${encodeURIComponent(res.partner.username)}`;
             videoBtn.href = `call.html?user_id=${partnerId}&type=video&role=caller&peer=${encodeURIComponent(res.partner.username)}`;
+        }
+        if (transferBtn) {
+            transferBtn.classList.toggle('hidden', !isFeatureOn('donations_enabled'));
+            transferBtn.onclick = () => {
+                if (typeof window.openP2PTransferModal === 'function') {
+                    window.openP2PTransferModal(res.partner.username, async () => {
+                        await pollNewMessages(partnerId);
+                        await loadConversations();
+                    });
+                }
+            };
+        }
+        if (muteBtn) {
+            state.chatPartnerMuted = Boolean(res.partner.is_muted);
+            muteBtn.textContent = state.chatPartnerMuted ? '🔇 Ovozsiz' : '🔔';
+            muteBtn.onclick = async () => {
+                try {
+                    const mr = await apiFetch('messages.php?action=mute', {
+                        method: 'POST',
+                        body: JSON.stringify({ partner_id: partnerId }),
+                    });
+                    state.chatPartnerMuted = Boolean(mr.is_muted);
+                    muteBtn.textContent = state.chatPartnerMuted ? '🔇 Ovozsiz' : '🔔';
+                    showToast(mr.message);
+                    await loadConversations();
+                } catch (err) {
+                    showToast(err.message);
+                }
+            };
         }
 
         const msgs = Array.isArray(res.messages) ? res.messages : [];
@@ -5966,7 +6132,28 @@ function populateBubbleDOM(bubble, msg) {
         bubble.appendChild(buildDocAttachmentEl(msg.file_path, msg.file_name, msg.file_size));
     }
 
-    if (msg.content) {
+    if (msg.message_type === 'transfer' && msg.game_data) {
+        const td = msg.game_data;
+        const card = document.createElement('div');
+        card.className = 'msg-transfer-card';
+        const lbl = document.createElement('div');
+        lbl.className = 'msg-transfer-badge';
+        lbl.textContent = '💸 P2P O\'tkazma';
+        const amt = document.createElement('strong');
+        amt.className = 'msg-transfer-amount';
+        amt.textContent = td.currency === 'coins'
+            ? `${Number(td.amount || 0)} 🪙`
+            : `${Number(td.amount || 0).toLocaleString('uz-UZ')} so'm`;
+        card.append(lbl, amt);
+        if (td.note) {
+            const nt = document.createElement('div');
+            nt.className = 'muted';
+            nt.style.fontSize = '0.8rem';
+            nt.textContent = td.note;
+            card.appendChild(nt);
+        }
+        bubble.appendChild(card);
+    } else if (msg.content) {
         const p = document.createElement('div');
         p.textContent = msg.content;
         bubble.appendChild(p);
@@ -6077,6 +6264,7 @@ function populateBubbleDOM(bubble, msg) {
         audio.className = 'chat-audio';
         audio.controls = true;
         audio.src = msg.audio_path;
+        audio.dataset.audioTitle = `🎙 @${state.activeChatPartnerName || 'Suhbat'} ovozli xabari`;
         bubble.appendChild(audio);
     }
 
@@ -9948,8 +10136,15 @@ async function initGroupsPage() {
     const groupPinnedBar = document.getElementById('groupPinnedBar');
     const groupPinnedText = document.getElementById('groupPinnedText');
     const groupUnpinBtn = document.getElementById('groupUnpinBtn');
+    const groupMuteBtn = document.getElementById('groupMuteBtn');
+    const groupManageBtn = document.getElementById('groupManageBtn');
+    const groupReadOnlyNote = document.getElementById('groupReadOnlyNote');
+    const groupPollToggleBtn = document.getElementById('groupPollToggleBtn');
+    const inviteCodeInp = document.getElementById('groupInviteCodeInput');
+    const inviteJoinBtn = document.getElementById('joinByInviteBtn');
 
     let activeGroupId = 0;
+    let activeGroupMeta = null;
     let lastGroupMsgId = 0;
     let groupPollTimer = null;
 
@@ -9987,6 +10182,56 @@ async function initGroupsPage() {
             p.textContent = m.content;
             bubble.appendChild(p);
         }
+        if (m.poll && Array.isArray(m.poll.options)) {
+            const pollBox = document.createElement('div');
+            pollBox.className = 'group-poll-card';
+            const renderPollState = (pollObj) => {
+                pollBox.textContent = '';
+                const pq = document.createElement('strong');
+                pq.className = 'group-poll-q';
+                pq.textContent = `📊 ${pollObj.question}`;
+                pollBox.appendChild(pq);
+                const total = Math.max(0, Number(pollObj.total_votes || 0));
+                pollObj.options.forEach((opt) => {
+                    const ob = document.createElement('button');
+                    ob.type = 'button';
+                    ob.className = `group-poll-opt${Number(pollObj.my_vote) === Number(opt.index) ? ' voted' : ''}`;
+                    const pct = total > 0 ? Math.round((Number(opt.votes || 0) / total) * 100) : 0;
+                    const row = document.createElement('div');
+                    row.className = 'group-poll-opt-row';
+                    const lTxt = document.createElement('span');
+                    lTxt.textContent = `${Number(pollObj.my_vote) === Number(opt.index) ? '✓ ' : ''}${opt.text}`;
+                    const rTxt = document.createElement('small');
+                    rTxt.textContent = `${opt.votes || 0} (${pct}%)`;
+                    row.append(lTxt, rTxt);
+                    const bar = document.createElement('div');
+                    bar.className = 'group-poll-bar';
+                    bar.style.width = `${pct}%`;
+                    ob.append(bar, row);
+                    ob.onclick = async () => {
+                        try {
+                            const vr = await apiFetch('groups.php?action=vote_poll', {
+                                method: 'POST',
+                                body: JSON.stringify({ message_id: m.id, option_idx: opt.index }),
+                            });
+                            if (vr.poll) {
+                                m.poll = vr.poll;
+                                renderPollState(vr.poll);
+                            }
+                        } catch (err) {
+                            showToast(err.message);
+                        }
+                    };
+                    pollBox.appendChild(ob);
+                });
+                const tot = document.createElement('small');
+                tot.className = 'muted';
+                tot.textContent = `Jami ovozlar: ${total}`;
+                pollBox.appendChild(tot);
+            };
+            renderPollState(m.poll);
+            bubble.appendChild(pollBox);
+        }
         if (isSafeUploadPath(m.file_path)) {
             bubble.appendChild(buildDocAttachmentEl(m.file_path, m.file_name, m.file_size));
         }
@@ -10002,29 +10247,54 @@ async function initGroupsPage() {
             audio.className = 'chat-audio';
             audio.controls = true;
             audio.src = m.audio_path;
+            audio.dataset.audioTitle = `🎙 ${activeGroupMeta?.name || 'Guruh'} (@${m.username})`;
             bubble.appendChild(audio);
         }
         const acts = document.createElement('div');
         acts.className = 'msg-actions-row';
-        const pBtn = document.createElement('button');
-        pBtn.type = 'button';
-        pBtn.className = 'msg-react-btn';
-        pBtn.appendChild(createUiIcon('pin', 'ui-icon-xs'));
-        pBtn.title = 'Guruh tepasiga qadash';
-        pBtn.onclick = async () => {
-            try {
-                const pr = await apiFetch('groups.php?action=pin', {
-                    method: 'POST',
-                    body: JSON.stringify({ message_id: m.id }),
-                });
-                showToast(pr.is_pinned ? 'Guruhga qadaldi' : 'Qadash olindi');
-                if (activeGroupId) await openGroupThread(activeGroupId);
-            } catch (err) {
-                showToast(err.message);
-            }
-        };
-        acts.appendChild(pBtn);
-        bubble.appendChild(acts);
+        if (activeGroupMeta && activeGroupMeta.is_admin) {
+            const pBtn = document.createElement('button');
+            pBtn.type = 'button';
+            pBtn.className = 'msg-react-btn';
+            pBtn.appendChild(createUiIcon('pin', 'ui-icon-xs'));
+            pBtn.title = 'Guruh tepasiga qadash';
+            pBtn.onclick = async () => {
+                try {
+                    const pr = await apiFetch('groups.php?action=pin', {
+                        method: 'POST',
+                        body: JSON.stringify({ message_id: m.id }),
+                    });
+                    showToast(pr.is_pinned ? 'Guruhga qadaldi' : 'Qadash olindi');
+                    if (activeGroupId) await openGroupThread(activeGroupId);
+                } catch (err) {
+                    showToast(err.message);
+                }
+            };
+            acts.appendChild(pBtn);
+        }
+        if (m.is_mine || (activeGroupMeta && activeGroupMeta.is_admin)) {
+            const dBtn = document.createElement('button');
+            dBtn.type = 'button';
+            dBtn.className = 'msg-react-btn';
+            dBtn.title = 'Xabarni o\'chirish';
+            dBtn.textContent = '🗑';
+            dBtn.onclick = async () => {
+                try {
+                    const dr = await apiFetch('groups.php?action=delete_message', {
+                        method: 'POST',
+                        body: JSON.stringify({ message_id: m.id }),
+                    });
+                    showToast(dr.message);
+                    bubble.remove();
+                } catch (err) {
+                    showToast(err.message);
+                }
+            };
+            acts.appendChild(dBtn);
+        }
+        if (acts.childElementCount > 0) {
+            bubble.appendChild(acts);
+        }
 
         const meta = document.createElement('span');
         meta.className = 'msg-meta';
@@ -10089,9 +10359,28 @@ async function initGroupsPage() {
                 name.style.alignItems = 'center';
                 name.style.gap = '6px';
                 name.append(createUiIcon(g.kind === 'channel' ? 'megaphone' : 'users', 'ui-icon-xs'), document.createTextNode(g.name));
+                if (g.is_verified) {
+                    const vf = document.createElement('span');
+                    vf.title = 'Tasdiqlangan';
+                    vf.textContent = ' ✓';
+                    vf.style.color = 'var(--primary)';
+                    name.appendChild(vf);
+                }
+                if (g.is_frozen) {
+                    const fr = document.createElement('span');
+                    fr.title = 'Muzlatilgan';
+                    fr.textContent = ' 🔒';
+                    name.appendChild(fr);
+                }
+                if (g.is_muted) {
+                    const mt = document.createElement('span');
+                    mt.className = 'mute-badge';
+                    mt.textContent = '🔇';
+                    name.appendChild(mt);
+                }
                 const badge = document.createElement('span');
                 badge.className = 'verified-pill';
-                badge.textContent = `${g.members_count}`;
+                badge.textContent = g.is_admin ? `🛡 ${g.members_count}` : `${g.members_count}`;
                 top.append(name, badge);
 
                 const sub = document.createElement('div');
@@ -10124,11 +10413,39 @@ async function initGroupsPage() {
         try {
             const res = await apiFetch(`groups.php?group_id=${gid}&after_id=0`);
             const g = res.group;
+            activeGroupMeta = g;
             titleEl.replaceChildren(
                 createUiIcon(g.kind === 'channel' ? 'megaphone' : 'users', 'ui-icon-sm'),
-                document.createTextNode(g.name)
+                document.createTextNode(g.name + (g.is_verified ? ' ✓' : '') + (g.is_frozen ? ' 🔒' : ''))
             );
-            descEl.textContent = g.description || (g.kind === 'channel' ? 'Kanal — faqat egasi post yozadi' : 'Guruh suhbati');
+            descEl.textContent = g.is_frozen
+                ? '🔒 Ushbu guruh/kanal platforma administratori tomonidan vaqtincha muzlatilgan'
+                : (g.description || (g.kind === 'channel' ? 'Kanal — egasi va adminlar yozadi' : 'Guruh suhbati'));
+
+            if (groupMuteBtn) {
+                groupMuteBtn.classList.toggle('hidden', !g.is_member);
+                groupMuteBtn.textContent = g.is_muted ? '🔇 Ovozsiz' : '🔔';
+                groupMuteBtn.onclick = async () => {
+                    try {
+                        const mr = await apiFetch('groups.php?action=mute_chat', {
+                            method: 'POST',
+                            body: JSON.stringify({ group_id: gid }),
+                        });
+                        g.is_muted = Boolean(mr.is_muted);
+                        groupMuteBtn.textContent = g.is_muted ? '🔇 Ovozsiz' : '🔔';
+                        showToast(mr.message);
+                        await loadGroups();
+                    } catch (err) { showToast(err.message); }
+                };
+            }
+
+            if (groupManageBtn) {
+                groupManageBtn.classList.toggle('hidden', !g.is_member && !g.is_admin);
+                groupManageBtn.textContent = g.is_admin ? '⚙ Boshqarish' : '👥 A\'zolar';
+                groupManageBtn.onclick = () => openGroupManageModal(g, async () => {
+                    await openGroupThread(gid);
+                });
+            }
 
             if (g.is_owner) {
                 joinBtn.classList.add('hidden');
@@ -10153,11 +10470,23 @@ async function initGroupsPage() {
             }
 
             msgForm.classList.toggle('hidden', !g.can_post);
+            if (groupReadOnlyNote) {
+                if (g.can_post) {
+                    groupReadOnlyNote.classList.add('hidden');
+                } else {
+                    groupReadOnlyNote.classList.remove('hidden');
+                    groupReadOnlyNote.textContent = g.is_frozen
+                        ? '🔒 Muzlatilgan: hozircha yangi xabar yozib bo\'lmaydi.'
+                        : (!g.is_member ? 'Xabar yozish yoki ovoz berish uchun avval "Qo\'shilish" tugmasini bosing.' : '📢 Kanalga faqat egasi va tayinlangan adminlar post yozishi mumkin.');
+                }
+            }
 
+            const pinData = res.pinned_message || g.pinned_message;
             if (groupPinnedBar && groupPinnedText) {
-                if (res.pinned_message && res.pinned_message.id) {
-                    groupPinnedBar.dataset.pinId = String(res.pinned_message.id);
-                    groupPinnedText.textContent = `Qadalgan (@${res.pinned_message.sender_username}): ${res.pinned_message.preview}`;
+                if (pinData && pinData.id) {
+                    groupPinnedBar.dataset.pinId = String(pinData.id);
+                    const pSender = pinData.sender_username || pinData.sender || 'admin';
+                    groupPinnedText.textContent = `Qadalgan (@${pSender}): ${pinData.preview}`;
                     groupPinnedBar.classList.remove('hidden');
                 } else {
                     groupPinnedBar.classList.add('hidden');
@@ -10272,6 +10601,294 @@ async function initGroupsPage() {
     }, 4000);
 
     await loadGroups();
+
+    const joinWithCode = async (codeRaw) => {
+        const token = String(codeRaw || '').trim().toUpperCase();
+        if (!token) {
+            showToast('Taklif kodini kiriting');
+            return;
+        }
+        try {
+            const r = await apiFetch('groups.php?action=join_by_invite', {
+                method: 'POST',
+                body: JSON.stringify({ invite_token: token }),
+            });
+            showToast(r.message);
+            if (inviteCodeInp) inviteCodeInp.value = '';
+            await openGroupThread(r.group_id);
+        } catch (err) {
+            showToast(err.message);
+        }
+    };
+
+    if (inviteJoinBtn && inviteCodeInp) {
+        inviteJoinBtn.onclick = () => joinWithCode(inviteCodeInp.value);
+    }
+
+    const inviteParam = new URLSearchParams(window.location.search).get('invite');
+    if (inviteParam) {
+        await joinWithCode(inviteParam);
+    }
+
+    if (groupPollToggleBtn) {
+        groupPollToggleBtn.onclick = () => {
+            if (!activeGroupId) return;
+            openGroupPollModal(activeGroupId, (msg) => {
+                appendGroupMessage(msg);
+                lastGroupMsgId = Math.max(lastGroupMsgId, msg.id);
+            });
+        };
+    }
+}
+
+function openGroupPollModal(groupId, onCreated) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '420px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '10px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = '📊 Guruh/Kanal so\'rovnomasi';
+    const cls = document.createElement('button');
+    cls.type = 'button';
+    cls.className = 'btn btn-ghost btn-xs';
+    cls.textContent = '×';
+    cls.onclick = () => backdrop.remove();
+    hd.append(ttl, cls);
+
+    const form = document.createElement('form');
+    form.style.cssText = 'display:grid;gap:8px;';
+    const qInp = document.createElement('input');
+    qInp.type = 'text';
+    qInp.maxLength = 180;
+    qInp.placeholder = 'Savol (masalan: Qaysi vaqt qulay?)';
+    qInp.required = true;
+    const optsTa = document.createElement('textarea');
+    optsTa.rows = 4;
+    optsTa.placeholder = 'Har bir variantni yangi qatordan yozing (min 2, max 6)...';
+    optsTa.required = true;
+    [qInp, optsTa].forEach((el) => {
+        el.style.cssText = 'padding:9px 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);';
+    });
+    const subBtn = document.createElement('button');
+    subBtn.type = 'submit';
+    subBtn.className = 'btn btn-primary btn-sm';
+    subBtn.textContent = 'So\'rovnomani yuborish';
+
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        const opts = optsTa.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        if (opts.length < 2) {
+            showToast('Kamida 2 ta variant kiriting');
+            return;
+        }
+        subBtn.disabled = true;
+        try {
+            const r = await apiFetch('groups.php?action=send', {
+                method: 'POST',
+                body: JSON.stringify({
+                    group_id: groupId,
+                    poll_question: qInp.value.trim(),
+                    poll_options: opts,
+                }),
+            });
+            backdrop.remove();
+            if (onCreated && r.message) onCreated(r.message);
+        } catch (err) {
+            showToast(err.message);
+            subBtn.disabled = false;
+        }
+    };
+    form.append(qInp, optsTa, subBtn);
+    box.append(hd, form);
+    backdrop.appendChild(box);
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    document.body.appendChild(backdrop);
+}
+
+async function openGroupManageModal(group, onRefresh) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '500px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '10px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = `${group.is_admin ? '⚙ Boshqarish' : '👥 A\'zolar'} — ${group.name}`;
+    const cls = document.createElement('button');
+    cls.type = 'button';
+    cls.className = 'btn btn-ghost btn-xs';
+    cls.textContent = '×';
+    cls.onclick = () => backdrop.remove();
+    hd.append(ttl, cls);
+
+    const body = document.createElement('div');
+    body.style.cssText = 'display:grid;gap:12px;';
+    body.textContent = 'Yuklanmoqda...';
+    box.append(hd, body);
+    backdrop.appendChild(box);
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    document.body.appendChild(backdrop);
+
+    const loadDetails = async () => {
+        try {
+            const res = await apiFetch(`groups.php?action=members&group_id=${group.id}`);
+            body.textContent = '';
+
+            if (res.is_admin) {
+                const editForm = document.createElement('form');
+                editForm.className = 'verify-box';
+                editForm.style.cssText = 'display:grid;gap:8px;margin:0;';
+                const eTitle = document.createElement('strong');
+                eTitle.textContent = '📝 Ma\'lumotlarni tahrirlash';
+                const nInp = document.createElement('input');
+                nInp.type = 'text';
+                nInp.value = group.name || '';
+                nInp.required = true;
+                const dInp = document.createElement('input');
+                dInp.type = 'text';
+                dInp.value = group.description || '';
+                dInp.placeholder = 'Tavsif...';
+                [nInp, dInp].forEach((i) => {
+                    i.style.cssText = 'padding:8px 10px;border-radius:10px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);';
+                });
+                const sBtn = document.createElement('button');
+                sBtn.type = 'submit';
+                sBtn.className = 'btn btn-primary btn-xs';
+                sBtn.textContent = 'Saqlash';
+                editForm.onsubmit = async (ev) => {
+                    ev.preventDefault();
+                    try {
+                        const ur = await apiFetch('groups.php?action=update_info', {
+                            method: 'POST',
+                            body: JSON.stringify({ group_id: group.id, name: nInp.value.trim(), description: dInp.value.trim() }),
+                        });
+                        showToast(ur.message);
+                        group.name = nInp.value.trim();
+                        group.description = dInp.value.trim();
+                        if (onRefresh) await onRefresh();
+                    } catch (err) { showToast(err.message); }
+                };
+                editForm.append(eTitle, nInp, dInp, sBtn);
+                body.appendChild(editForm);
+
+                const invBox = document.createElement('div');
+                invBox.className = 'verify-box';
+                invBox.style.margin = '0';
+                const iLbl = document.createElement('strong');
+                iLbl.style.display = 'block';
+                iLbl.textContent = '🔗 Taklif kodi & Havolasi';
+                const iCode = document.createElement('code');
+                iCode.style.cssText = 'display:inline-block;margin:6px 0;font-weight:700;font-size:0.95rem;';
+                iCode.textContent = res.invite_token || 'Yo\'q';
+                const iBtns = document.createElement('div');
+                iBtns.className = 'schedule-row';
+                const cpyBtn = document.createElement('button');
+                cpyBtn.type = 'button';
+                cpyBtn.className = 'btn btn-secondary btn-xs';
+                cpyBtn.textContent = 'Havolani nusxalash';
+                cpyBtn.onclick = () => {
+                    const tok = iCode.textContent;
+                    const link = `${window.location.origin}${window.location.pathname}?invite=${encodeURIComponent(tok)}`;
+                    if (navigator.clipboard) navigator.clipboard.writeText(link).catch(() => {});
+                    showToast(`Nusxalandi: ${tok}`);
+                };
+                const regBtn = document.createElement('button');
+                regBtn.type = 'button';
+                regBtn.className = 'btn btn-ghost btn-xs';
+                regBtn.textContent = '🔄 Yangilash';
+                regBtn.onclick = async () => {
+                    try {
+                        const rr = await apiFetch('groups.php?action=regenerate_invite', {
+                            method: 'POST',
+                            body: JSON.stringify({ group_id: group.id }),
+                        });
+                        iCode.textContent = rr.invite_token;
+                        showToast(rr.message);
+                    } catch (err) { showToast(err.message); }
+                };
+                iBtns.append(cpyBtn, regBtn);
+                invBox.append(iLbl, iCode, iBtns);
+                body.appendChild(invBox);
+            }
+
+            const mTitle = document.createElement('strong');
+            mTitle.textContent = `A'zolar (${(res.members || []).length})`;
+            body.appendChild(mTitle);
+            const mList = document.createElement('div');
+            mList.style.cssText = 'display:grid;gap:6px;max-height:240px;overflow-y:auto;';
+
+            (res.members || []).forEach((mem) => {
+                const row = document.createElement('div');
+                row.className = 'admin-row';
+                const left = document.createElement('span');
+                const roleTag = mem.role === 'owner' ? '👑 Egasi' : (mem.role === 'admin' ? '🛡 Admin' : 'A\'zo');
+                left.textContent = `@${mem.username} • ${roleTag}`;
+                row.appendChild(left);
+
+                if (res.is_admin && mem.role !== 'owner') {
+                    const acts = document.createElement('div');
+                    acts.className = 'admin-actions';
+                    if (res.is_owner) {
+                        const pBtn = document.createElement('button');
+                        pBtn.type = 'button';
+                        pBtn.className = 'btn btn-secondary btn-xs';
+                        pBtn.textContent = mem.role === 'admin' ? 'Adminlikni olish' : '🛡 Admin qilish';
+                        pBtn.onclick = async () => {
+                            try {
+                                const mr = await apiFetch('groups.php?action=manage_member', {
+                                    method: 'POST',
+                                    body: JSON.stringify({
+                                        group_id: group.id,
+                                        target_user_id: mem.user_id,
+                                        operation: mem.role === 'admin' ? 'demote' : 'promote',
+                                    }),
+                                });
+                                showToast(mr.message);
+                                await loadDetails();
+                            } catch (err) { showToast(err.message); }
+                        };
+                        acts.appendChild(pBtn);
+                    }
+                    if (res.is_owner || mem.role !== 'admin') {
+                        const kBtn = document.createElement('button');
+                        kBtn.type = 'button';
+                        kBtn.className = 'btn btn-ghost btn-xs btn-danger-text';
+                        kBtn.textContent = 'Chiqarish';
+                        kBtn.onclick = async () => {
+                            try {
+                                const kr = await apiFetch('groups.php?action=manage_member', {
+                                    method: 'POST',
+                                    body: JSON.stringify({
+                                        group_id: group.id,
+                                        target_user_id: mem.user_id,
+                                        operation: 'kick',
+                                    }),
+                                });
+                                showToast(kr.message);
+                                await loadDetails();
+                                if (onRefresh) await onRefresh();
+                            } catch (err) { showToast(err.message); }
+                        };
+                        acts.appendChild(kBtn);
+                    }
+                    row.appendChild(acts);
+                }
+                mList.appendChild(row);
+            });
+            body.appendChild(mList);
+        } catch (err) {
+            body.textContent = err.message;
+        }
+    };
+    loadDetails();
 }
 
 /* ---------------- Subtext / Context Notes ---------------- */
@@ -13197,4 +13814,187 @@ function openMarketReviewModal(order, onSaved) {
     backdrop.appendChild(box);
     backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
     document.body.appendChild(backdrop);
+}
+
+/* ---------------- Davomiy Mini-Audio Pleyer (#7) ---------------- */
+function setupPersistentMiniAudio() {
+    if (window.__miloMiniAudioBound) return;
+    window.__miloMiniAudioBound = true;
+
+    const STORAGE_KEY = 'milo_audio_player_state';
+    const bar = document.createElement('div');
+    bar.id = 'miloMiniAudioBar';
+    bar.className = 'card milo-mini-audio-bar hidden';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'milo-mini-audio-title';
+    titleEl.textContent = '🎙 Audio';
+
+    const controlsRow = document.createElement('div');
+    controlsRow.className = 'milo-mini-audio-controls';
+
+    const back10Btn = document.createElement('button');
+    back10Btn.type = 'button';
+    back10Btn.className = 'btn btn-ghost btn-xs';
+    back10Btn.textContent = '-10s';
+
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'btn btn-primary btn-xs';
+    playBtn.textContent = '▶';
+
+    const fwd10Btn = document.createElement('button');
+    fwd10Btn.type = 'button';
+    fwd10Btn.className = 'btn btn-ghost btn-xs';
+    fwd10Btn.textContent = '+10s';
+
+    const seekEl = document.createElement('input');
+    seekEl.type = 'range';
+    seekEl.min = '0';
+    seekEl.max = '100';
+    seekEl.value = '0';
+    seekEl.className = 'milo-mini-audio-seek';
+
+    const timeEl = document.createElement('small');
+    timeEl.className = 'muted';
+    timeEl.style.fontVariantNumeric = 'tabular-nums';
+    timeEl.textContent = '0:00';
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn btn-ghost btn-xs';
+    closeBtn.textContent = '×';
+
+    controlsRow.append(back10Btn, playBtn, fwd10Btn, seekEl, timeEl, closeBtn);
+    bar.append(titleEl, controlsRow);
+    document.body.appendChild(bar);
+
+    const gAudio = new Audio();
+    gAudio.preload = 'metadata';
+
+    const fmtSec = (sec) => {
+        const s = Math.max(0, Math.floor(sec || 0));
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    };
+
+    const saveState = (playingOverride = null) => {
+        if (!gAudio.src) return;
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                src: gAudio.src,
+                title: titleEl.textContent,
+                currentTime: Number(gAudio.currentTime || 0),
+                playing: playingOverride !== null ? playingOverride : !gAudio.paused,
+            }));
+        } catch {
+            // ignore quota errors
+        }
+    };
+
+    const updateUI = () => {
+        const dur = Number.isFinite(gAudio.duration) && gAudio.duration > 0 ? gAudio.duration : 0;
+        const cur = Number(gAudio.currentTime || 0);
+        playBtn.textContent = gAudio.paused ? '▶' : '⏸';
+        seekEl.max = String(Math.max(1, Math.round(dur)));
+        seekEl.value = String(Math.min(Math.round(cur), Math.max(1, Math.round(dur))));
+        timeEl.textContent = dur > 0 ? `${fmtSec(cur)} / ${fmtSec(dur)}` : fmtSec(cur);
+    };
+
+    const loadIntoGlobal = (src, title, startAt = 0, autoPlay = true) => {
+        if (!src) return;
+        if (gAudio.src !== src) {
+            gAudio.src = src;
+        }
+        titleEl.textContent = title || '🎙 Milo Audio';
+        bar.classList.remove('hidden');
+        if (startAt > 0) {
+            const setSeek = () => {
+                try { gAudio.currentTime = startAt; } catch {}
+                updateUI();
+            };
+            if (gAudio.readyState >= 1) setSeek();
+            else gAudio.addEventListener('loadedmetadata', setSeek, { once: true });
+        }
+        if (autoPlay) {
+            gAudio.play().catch(() => {
+                playBtn.textContent = '▶';
+                saveState(false);
+            });
+        } else {
+            updateUI();
+        }
+    };
+
+    playBtn.onclick = () => {
+        if (!gAudio.src) return;
+        if (gAudio.paused) gAudio.play().catch(() => {});
+        else gAudio.pause();
+    };
+    back10Btn.onclick = () => {
+        if (!gAudio.src) return;
+        gAudio.currentTime = Math.max(0, (gAudio.currentTime || 0) - 10);
+        saveState();
+        updateUI();
+    };
+    fwd10Btn.onclick = () => {
+        if (!gAudio.src) return;
+        const dur = Number.isFinite(gAudio.duration) ? gAudio.duration : 99999;
+        gAudio.currentTime = Math.min(dur, (gAudio.currentTime || 0) + 10);
+        saveState();
+        updateUI();
+    };
+    seekEl.oninput = () => {
+        gAudio.currentTime = Number(seekEl.value || 0);
+        updateUI();
+    };
+    closeBtn.onclick = () => {
+        gAudio.pause();
+        gAudio.removeAttribute('src');
+        bar.classList.add('hidden');
+        try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    };
+
+    gAudio.addEventListener('timeupdate', () => {
+        updateUI();
+        saveState();
+    });
+    gAudio.addEventListener('play', () => {
+        document.querySelectorAll('audio').forEach((el) => {
+            if (el !== gAudio && !el.paused) el.pause();
+        });
+        updateUI();
+        saveState(true);
+    });
+    gAudio.addEventListener('pause', () => {
+        updateUI();
+        saveState(false);
+    });
+    gAudio.addEventListener('ended', () => {
+        updateUI();
+        saveState(false);
+    });
+
+    // Capture inline <audio> play events and route cleanly into persistent player
+    document.addEventListener('play', (ev) => {
+        const t = ev.target;
+        if (!t || t.tagName !== 'AUDIO' || t === gAudio) return;
+        if (t.srcObject || !t.currentSrc || t.classList.contains('no-mini-audio')) return;
+        const src = t.currentSrc;
+        const startAt = Number(t.currentTime || 0);
+        const title = t.dataset.audioTitle || '🎙 Milo Audio';
+        t.pause();
+        loadIntoGlobal(src, title, startAt, true);
+    }, true);
+
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+            const st = JSON.parse(raw);
+            if (st && st.src && !st.src.startsWith('blob:')) {
+                loadIntoGlobal(st.src, st.title || '🎙 Milo Audio', Number(st.currentTime || 0), Boolean(st.playing));
+            }
+        }
+    } catch {
+        // ignore storage parse failure
+    }
 }

@@ -28,8 +28,10 @@ import uz.socialmvp.app.data.model.AdminCommentDto
 import uz.socialmvp.app.data.model.AdminCommentIdRequest
 import uz.socialmvp.app.data.model.AdminCreatePromoRequest
 import uz.socialmvp.app.data.model.AdminCreateUserRequest
+import uz.socialmvp.app.data.model.AdminCreateOfficialGroupRequest
 import uz.socialmvp.app.data.model.AdminGroupDto
 import uz.socialmvp.app.data.model.AdminGroupIdRequest
+import uz.socialmvp.app.data.model.GroupDeleteMessageRequest
 import uz.socialmvp.app.data.model.AdminPaymentTxDto
 import uz.socialmvp.app.data.model.AdminPostDto
 import uz.socialmvp.app.data.model.AdminPostStatusRequest
@@ -97,6 +99,7 @@ class AdminActivity : AppCompatActivity() {
         binding.btnTabAudit.setOnClickListener { switchTab("audit") }
         binding.btnAdminSearchGo.setOnClickListener { reloadActiveTab() }
         binding.btnCreateUser.setOnClickListener { showCreateUserDialog() }
+        binding.btnCreateOfficialGroup.setOnClickListener { showCreateOfficialGroupDialog() }
         binding.btnCreatePromo.setOnClickListener { showCreatePromoDialog() }
         binding.btnEditSiteSettings.setOnClickListener { showSiteSettingsDialog() }
         binding.btnBroadcastNotice.setOnClickListener { showBroadcastDialog() }
@@ -131,6 +134,7 @@ class AdminActivity : AppCompatActivity() {
         binding.adminSearchRow.visibility =
             if (tab == "users" || tab == "posts" || tab == "comments" || tab == "live_clubs" || tab == "promos") View.VISIBLE else View.GONE
         binding.btnCreateUser.visibility = if (tab == "users") View.VISIBLE else View.GONE
+        binding.btnCreateOfficialGroup.visibility = if (tab == "live_clubs") View.VISIBLE else View.GONE
         binding.btnCreatePromo.visibility = if (tab == "promos") View.VISIBLE else View.GONE
         binding.adminSystemActionsRow.visibility =
             if (tab == "finance_system" || tab == "audit") View.VISIBLE else View.GONE
@@ -270,10 +274,14 @@ class AdminActivity : AppCompatActivity() {
                         }
                         comRes.groups.forEach { g ->
                             val icon = if (g.kind == "channel") "📢 Kanal" else "👥 Guruh"
+                            val badges = buildString {
+                                if (g.isVerified) append(" ✓")
+                                if (g.isFrozen) append(" 🔒")
+                            }
                             list.add(
                                 AdminDisplayItem(
-                                    title = "$icon: ${g.name}",
-                                    subtitle = "Egasi: @${g.ownerUsername} • A'zolar: ${g.membersCount}",
+                                    title = "$icon: ${g.name}$badges",
+                                    subtitle = "Egasi: @${g.ownerUsername} • A'zolar: ${g.membersCount} • Xabarlar: ${g.messagesCount}${g.inviteToken?.let { " • Kod: $it" }.orEmpty()}",
                                     onClick = { showGroupActionsDialog(g) }
                                 )
                             )
@@ -608,10 +616,82 @@ class AdminActivity : AppCompatActivity() {
     }
 
     private fun showGroupActionsDialog(g: AdminGroupDto) {
+        val opts = arrayOf(
+            if (g.isVerified) "Tasdiq belgisini olish" else "✓ Rasmiy Tasdiqlash",
+            if (g.isFrozen) "🔓 Muzlatishdan chiqarish" else "🔒 Vaqtincha muzlatish",
+            "💬 Xabarlarni ko'rish / o'chirish",
+            "🗑 Guruh/Kanalni o'chirish"
+        )
         AlertDialog.Builder(this)
             .setTitle("${g.kind}: ${g.name}")
-            .setPositiveButton("O'chirish") { _, _ ->
-                execAdminCall { RetrofitClient.getApiService(tokenManager).adminDeleteGroup(request = AdminGroupIdRequest(g.id)) }
+            .setItems(opts) { _, which ->
+                when (which) {
+                    0 -> execAdminCall { RetrofitClient.getApiService(tokenManager).adminToggleGroupVerify(request = AdminGroupIdRequest(g.id)) }
+                    1 -> execAdminCall { RetrofitClient.getApiService(tokenManager).adminToggleGroupFreeze(request = AdminGroupIdRequest(g.id)) }
+                    2 -> showAdminGroupMessagesDialog(g)
+                    3 -> execAdminCall { RetrofitClient.getApiService(tokenManager).adminDeleteGroup(request = AdminGroupIdRequest(g.id)) }
+                }
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
+    private fun showAdminGroupMessagesDialog(g: AdminGroupDto) {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.getAdminGroupMessages(groupId = g.id)
+                if (res.messages.isEmpty()) {
+                    Toast.makeText(this@AdminActivity, "Xabarlar yo'q", Toast.LENGTH_SHORT).show()
+                    return@runCatching
+                }
+                val rows = res.messages.map { m ->
+                    "@${m.username}: ${m.content.ifBlank { m.fileName ?: "[Media]" }.take(70)}"
+                }.toTypedArray()
+                AlertDialog.Builder(this@AdminActivity)
+                    .setTitle("💬 ${g.name} — O'chirish uchun bosing")
+                    .setItems(rows) { _, idx ->
+                        val msg = res.messages[idx]
+                        execAdminCall {
+                            api.adminDeleteGroupMessage(request = GroupDeleteMessageRequest(msg.id))
+                        }
+                    }
+                    .setNegativeButton("Yopish", null)
+                    .show()
+            }.onFailure {
+                Toast.makeText(this@AdminActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showCreateOfficialGroupDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(44, 16, 44, 8)
+        }
+        val etName = EditText(this).apply { hint = "Rasmiy kanal/guruh nomi" }
+        val etDesc = EditText(this).apply { hint = "Tavsif (ixtiyoriy)" }
+        val chkChannel = CheckBox(this).apply {
+            text = "📢 Rasmiy Kanal (belgilanmasa — Guruh)"
+            isChecked = true
+        }
+        box.addView(etName)
+        box.addView(etDesc)
+        box.addView(chkChannel)
+
+        AlertDialog.Builder(this)
+            .setTitle("✓ Rasmiy Kanal / Guruh yaratish")
+            .setView(box)
+            .setPositiveButton("Yaratish") { _, _ ->
+                val name = etName.text.toString().trim()
+                val desc = etDesc.text.toString().trim()
+                val kind = if (chkChannel.isChecked) "channel" else "group"
+                if (name.length >= 2) {
+                    execAdminCall {
+                        RetrofitClient.getApiService(tokenManager)
+                            .adminCreateOfficialGroup(request = AdminCreateOfficialGroupRequest(name, desc, kind))
+                    }
+                }
             }
             .setNegativeButton("Bekor", null)
             .show()

@@ -513,7 +513,8 @@ data class ConversationItem(
     @SerializedName("last_message") val lastMessage: String = "",
     @SerializedName("last_at") val lastAt: String = "",
     @SerializedName("unread_count") val unreadCount: Int = 0,
-    @SerializedName("is_archived") val isArchived: Boolean = false
+    @SerializedName("is_archived") val isArchived: Boolean = false,
+    @SerializedName("is_muted") val isMuted: Boolean = false
 )
 
 data class ConversationsResponse(
@@ -528,7 +529,8 @@ data class ChatPartner(
     @SerializedName("avatar_path") val avatarPath: String? = null,
     @SerializedName("is_online") val isOnline: Boolean = false,
     @SerializedName("is_typing") val isTyping: Boolean = false,
-    @SerializedName("last_seen_at") val lastSeenAt: String? = null
+    @SerializedName("last_seen_at") val lastSeenAt: String? = null,
+    @SerializedName("is_muted") val isMuted: Boolean = false
 )
 
 data class ReplyPreviewDto(
@@ -827,6 +829,19 @@ data class DiscoverResponse(
     @SerializedName("suggested_users") val suggestedUsers: List<UserSearchItem> = emptyList()
 )
 
+data class GroupPollOptionDto(
+    @SerializedName("index") val index: Int = 0,
+    @SerializedName("text") val text: String = "",
+    @SerializedName("votes") val votes: Int = 0
+)
+
+data class GroupPollDto(
+    @SerializedName("question") val question: String = "",
+    @SerializedName("options") val options: List<GroupPollOptionDto> = emptyList(),
+    @SerializedName("total_votes") val totalVotes: Int = 0,
+    @SerializedName("my_vote") val myVote: Int? = null
+)
+
 data class GroupInfo(
     @SerializedName("id") val id: Int,
     @SerializedName("owner_id") val ownerId: Int = 0,
@@ -835,8 +850,14 @@ data class GroupInfo(
     @SerializedName("description") val description: String? = null,
     @SerializedName("kind") val kind: String = "group",
     @SerializedName("members_count") val membersCount: Int = 0,
+    @SerializedName("is_verified") val isVerified: Boolean = false,
+    @SerializedName("is_frozen") val isFrozen: Boolean = false,
+    @SerializedName("invite_token") val inviteToken: String? = null,
     @SerializedName("is_member") val isMember: Boolean = false,
+    @SerializedName("my_role") val myRole: String? = null,
     @SerializedName("is_owner") val isOwner: Boolean = false,
+    @SerializedName("is_admin") val isAdmin: Boolean = false,
+    @SerializedName("is_muted") val isMuted: Boolean = false,
     @SerializedName("can_post") val canPost: Boolean = false,
     @SerializedName("created_at") val createdAt: String = ""
 )
@@ -855,6 +876,7 @@ data class GroupCreateRequest(
 data class GroupCreateResponse(
     @SerializedName("success") val success: Boolean,
     @SerializedName("group_id") val groupId: Int,
+    @SerializedName("invite_token") val inviteToken: String? = null,
     @SerializedName("message") val message: String? = null
 )
 
@@ -880,6 +902,7 @@ data class GroupMessageDto(
     @SerializedName("file_size") val fileSize: Long = 0,
     @SerializedName("forwarded_from") val forwardedFrom: String? = null,
     @SerializedName("is_pinned") val isPinned: Boolean = false,
+    @SerializedName("poll") val poll: GroupPollDto? = null,
     @SerializedName("is_mine") val isMine: Boolean = false,
     @SerializedName("created_at") val createdAt: String = ""
 )
@@ -1329,6 +1352,37 @@ data class PaymentTxDto(
     @SerializedName("checkout_url") val checkoutUrl: String? = null
 )
 
+data class WalletTransferDto(
+    @SerializedName("id") val id: Int = 0,
+    @SerializedName("sender_id") val senderId: Int = 0,
+    @SerializedName("sender_username") val senderUsername: String = "",
+    @SerializedName("recipient_id") val recipientId: Int = 0,
+    @SerializedName("recipient_username") val recipientUsername: String = "",
+    @SerializedName("currency") val currency: String = "uzs",
+    @SerializedName("amount") val amount: Long = 0,
+    @SerializedName("note") val note: String? = null,
+    @SerializedName("is_outgoing") val isOutgoing: Boolean = true,
+    @SerializedName("created_at") val createdAt: String = ""
+)
+
+data class WalletTransferRequest(
+    @SerializedName("recipient_username") val recipientUsername: String,
+    @SerializedName("currency") val currency: String = "uzs",
+    @SerializedName("amount") val amount: Long,
+    @SerializedName("note") val note: String = ""
+)
+
+data class WalletTransferResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("transfer_id") val transferId: Int = 0,
+    @SerializedName("message_id") val messageId: Int = 0,
+    @SerializedName("recipient_id") val recipientId: Int = 0,
+    @SerializedName("recipient_username") val recipientUsername: String = "",
+    @SerializedName("wallet_balance_uzs") val walletBalanceUzs: Long = 0,
+    @SerializedName("coins_balance") val coinsBalance: Int = 0,
+    @SerializedName("message") val message: String? = null
+)
+
 data class WalletResponse(
     @SerializedName("success") val success: Boolean,
     @SerializedName("wallet_balance_uzs") val walletBalanceUzs: Long = 0,
@@ -1337,7 +1391,8 @@ data class WalletResponse(
     @SerializedName("gifts_earned_uzs") val giftsEarnedUzs: Long = 0,
     @SerializedName("gift_catalog") val giftCatalog: List<GiftCatalogItem> = emptyList(),
     @SerializedName("donate_gifts") val donateGifts: List<DonateGiftItem> = emptyList(),
-    @SerializedName("transactions") val transactions: List<PaymentTxDto> = emptyList()
+    @SerializedName("transactions") val transactions: List<PaymentTxDto> = emptyList(),
+    @SerializedName("transfers") val transfers: List<WalletTransferDto> = emptyList()
 )
 
 data class CreateOrderRequest(
@@ -1552,7 +1607,11 @@ data class AdminGroupDto(
     @SerializedName("name") val name: String,
     @SerializedName("owner_username") val ownerUsername: String,
     @SerializedName("kind") val kind: String = "group",
-    @SerializedName("members_count") val membersCount: Int = 0
+    @SerializedName("invite_token") val inviteToken: String? = null,
+    @SerializedName("is_verified") val isVerified: Boolean = false,
+    @SerializedName("is_frozen") val isFrozen: Boolean = false,
+    @SerializedName("members_count") val membersCount: Int = 0,
+    @SerializedName("messages_count") val messagesCount: Int = 0
 )
 
 data class AdminPaymentTxDto(
@@ -2077,7 +2136,11 @@ data class ChatGameDataDto(
     @SerializedName("winner_id") val winnerId: Int? = null,
     @SerializedName("draw") val draw: Boolean = false,
     @SerializedName("status") val status: String = "active",
-    @SerializedName("bet_coins") val betCoins: Int = 0
+    @SerializedName("bet_coins") val betCoins: Int = 0,
+    @SerializedName("transfer_id") val transferId: Int = 0,
+    @SerializedName("currency") val currency: String = "uzs",
+    @SerializedName("amount") val amount: Long = 0,
+    @SerializedName("note") val note: String? = null
 )
 
 data class ViewOnceOpenRequest(
@@ -2456,4 +2519,120 @@ data class AdminReviewVerificationRequest(
     @SerializedName("request_id") val requestId: Int,
     @SerializedName("decision") val decision: String,
     @SerializedName("admin_note") val adminNote: String? = null
+)
+
+// --- Bildirishnoma Sozlamalari, Chat Mute, Guruh Admini ---
+data class NotificationPrefsDto(
+    @SerializedName("likes") val likes: Boolean = true,
+    @SerializedName("comments") val comments: Boolean = true,
+    @SerializedName("follows") val follows: Boolean = true,
+    @SerializedName("messages") val messages: Boolean = true,
+    @SerializedName("live") val live: Boolean = true,
+    @SerializedName("market") val market: Boolean = true,
+    @SerializedName("dnd") val dnd: Boolean = false
+)
+
+data class NotificationPrefsResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("prefs") val prefs: NotificationPrefsDto = NotificationPrefsDto(),
+    @SerializedName("muted_chats") val mutedChats: Int = 0,
+    @SerializedName("muted_groups") val mutedGroups: Int = 0,
+    @SerializedName("message") val message: String? = null
+)
+
+data class MuteConversationRequest(
+    @SerializedName("partner_id") val partnerId: Int
+)
+
+data class MuteResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("is_muted") val isMuted: Boolean = false,
+    @SerializedName("message") val message: String? = null
+)
+
+data class GroupJoinInviteRequest(
+    @SerializedName("invite_token") val inviteToken: String
+)
+
+data class GroupJoinInviteResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("group_id") val groupId: Int = 0,
+    @SerializedName("name") val name: String = "",
+    @SerializedName("kind") val kind: String = "group",
+    @SerializedName("message") val message: String? = null
+)
+
+data class GroupMemberDto(
+    @SerializedName("user_id") val userId: Int,
+    @SerializedName("username") val username: String,
+    @SerializedName("avatar_path") val avatarPath: String? = null,
+    @SerializedName("email_verified") val emailVerified: Boolean = false,
+    @SerializedName("role") val role: String = "member",
+    @SerializedName("joined_at") val joinedAt: String = ""
+)
+
+data class GroupMembersResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("is_owner") val isOwner: Boolean = false,
+    @SerializedName("is_admin") val isAdmin: Boolean = false,
+    @SerializedName("invite_token") val inviteToken: String? = null,
+    @SerializedName("members") val members: List<GroupMemberDto> = emptyList()
+)
+
+data class GroupManageMemberRequest(
+    @SerializedName("group_id") val groupId: Int,
+    @SerializedName("target_user_id") val targetUserId: Int,
+    @SerializedName("operation") val operation: String
+)
+
+data class GroupUpdateInfoRequest(
+    @SerializedName("group_id") val groupId: Int,
+    @SerializedName("name") val name: String,
+    @SerializedName("description") val description: String = ""
+)
+
+data class GroupRegenerateInviteResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("invite_token") val inviteToken: String = "",
+    @SerializedName("message") val message: String? = null
+)
+
+data class GroupPollCreateRequest(
+    @SerializedName("group_id") val groupId: Int,
+    @SerializedName("poll_question") val pollQuestion: String,
+    @SerializedName("poll_options") val pollOptions: List<String>
+)
+
+data class GroupVotePollRequest(
+    @SerializedName("message_id") val messageId: Int,
+    @SerializedName("option_idx") val optionIdx: Int
+)
+
+data class GroupVotePollResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("poll") val poll: GroupPollDto? = null
+)
+
+data class GroupDeleteMessageRequest(
+    @SerializedName("message_id") val messageId: Int
+)
+
+data class AdminGroupMessageDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("sender_id") val senderId: Int,
+    @SerializedName("username") val username: String,
+    @SerializedName("content") val content: String = "",
+    @SerializedName("file_name") val fileName: String? = null,
+    @SerializedName("created_at") val createdAt: String = ""
+)
+
+data class AdminGroupMessagesResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("messages") val messages: List<AdminGroupMessageDto> = emptyList()
+)
+
+data class AdminCreateOfficialGroupRequest(
+    @SerializedName("name") val name: String,
+    @SerializedName("description") val description: String = "",
+    @SerializedName("kind") val kind: String = "channel"
 )

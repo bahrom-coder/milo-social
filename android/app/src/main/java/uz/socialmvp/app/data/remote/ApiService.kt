@@ -370,12 +370,29 @@ interface ApiService {
         @Body request: ReactMessageRequest
     ): ReactMessageResponse
 
+    @POST("api/messages.php")
+    suspend fun muteConversation(
+        @Query("action") action: String = "mute",
+        @Body request: MuteConversationRequest
+    ): MuteResponse
+
     // --- Notifications & FCM ---
     @GET("api/notifications.php")
     suspend fun getNotifications(
         @Query("limit") limit: Int = 20,
         @Query("offset") offset: Int = 0
     ): NotificationsResponse
+
+    @GET("api/notifications.php")
+    suspend fun getNotificationPrefs(
+        @Query("action") action: String = "preferences"
+    ): NotificationPrefsResponse
+
+    @POST("api/notifications.php")
+    suspend fun saveNotificationPrefs(
+        @Query("action") action: String = "preferences",
+        @Body request: NotificationPrefsDto
+    ): NotificationPrefsResponse
 
     @POST("api/notifications.php")
     suspend fun markNotificationsRead(
@@ -563,6 +580,66 @@ interface ApiService {
         @Part audio: MultipartBody.Part? = null
     ): GroupSendMessageResponse
 
+    @POST("api/groups.php")
+    suspend fun joinGroupByInvite(
+        @Query("action") action: String = "join_by_invite",
+        @Body request: GroupJoinInviteRequest
+    ): GroupJoinInviteResponse
+
+    @GET("api/groups.php")
+    suspend fun getGroupMembers(
+        @Query("action") action: String = "members",
+        @Query("group_id") groupId: Int
+    ): GroupMembersResponse
+
+    @POST("api/groups.php")
+    suspend fun manageGroupMember(
+        @Query("action") action: String = "manage_member",
+        @Body request: GroupManageMemberRequest
+    ): BaseResponse
+
+    @POST("api/groups.php")
+    suspend fun updateGroupInfo(
+        @Query("action") action: String = "update_info",
+        @Body request: GroupUpdateInfoRequest
+    ): BaseResponse
+
+    @POST("api/groups.php")
+    suspend fun regenerateGroupInvite(
+        @Query("action") action: String = "regenerate_invite",
+        @Body request: GroupIdRequest
+    ): GroupRegenerateInviteResponse
+
+    @POST("api/groups.php")
+    suspend fun sendGroupPoll(
+        @Query("action") action: String = "send",
+        @Body request: GroupPollCreateRequest
+    ): GroupSendMessageResponse
+
+    @POST("api/groups.php")
+    suspend fun voteGroupPoll(
+        @Query("action") action: String = "vote_poll",
+        @Body request: GroupVotePollRequest
+    ): GroupVotePollResponse
+
+    @POST("api/groups.php")
+    suspend fun toggleGroupMute(
+        @Query("action") action: String = "mute_chat",
+        @Body request: GroupIdRequest
+    ): MuteResponse
+
+    @POST("api/groups.php")
+    suspend fun pinGroupMessage(
+        @Query("action") action: String = "pin",
+        @Body request: GroupDeleteMessageRequest
+    ): BaseResponse
+
+    @POST("api/groups.php")
+    suspend fun deleteGroupMessage(
+        @Query("action") action: String = "delete_message",
+        @Body request: GroupDeleteMessageRequest
+    ): BaseResponse
+
     // --- v6.0: Context Notes, Analytics, Audio Spaces ---
     @POST("api/notes.php")
     suspend fun createNote(
@@ -726,6 +803,12 @@ interface ApiService {
     ): DonatePostResponse
 
     @POST("api/payments.php")
+    suspend fun walletTransfer(
+        @Query("action") action: String = "transfer",
+        @Body request: WalletTransferRequest
+    ): WalletTransferResponse
+
+    @POST("api/payments.php")
     suspend fun redeemPromo(
         @Query("action") action: String = "redeem_promo",
         @Body request: RedeemPromoRequest
@@ -861,6 +944,36 @@ interface ApiService {
         @Query("action") action: String = "delete_group",
         @Body request: AdminGroupIdRequest
     ): BaseResponse
+
+    @POST("api/admin.php")
+    suspend fun adminToggleGroupVerify(
+        @Query("action") action: String = "toggle_group_verify",
+        @Body request: AdminGroupIdRequest
+    ): BaseResponse
+
+    @POST("api/admin.php")
+    suspend fun adminToggleGroupFreeze(
+        @Query("action") action: String = "toggle_group_freeze",
+        @Body request: AdminGroupIdRequest
+    ): BaseResponse
+
+    @GET("api/admin.php")
+    suspend fun getAdminGroupMessages(
+        @Query("action") action: String = "group_messages",
+        @Query("group_id") groupId: Int
+    ): AdminGroupMessagesResponse
+
+    @POST("api/admin.php")
+    suspend fun adminDeleteGroupMessage(
+        @Query("action") action: String = "delete_group_message",
+        @Body request: GroupDeleteMessageRequest
+    ): BaseResponse
+
+    @POST("api/admin.php")
+    suspend fun adminCreateOfficialGroup(
+        @Query("action") action: String = "create_official_group",
+        @Body request: AdminCreateOfficialGroupRequest
+    ): GroupCreateResponse
 
     @POST("api/admin.php")
     suspend fun adminCancelPayment(

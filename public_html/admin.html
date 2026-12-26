@@ -7,7 +7,7 @@
     <title>Admin Panel — Milo</title>
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="style.css?v=58">
+    <link rel="stylesheet" href="style.css?v=59">
 </head>
 <body data-page="admin" class="has-mobile-bottom-nav">
     <header class="topbar">
@@ -275,13 +275,19 @@
                         <h2 class="section-title" style="margin:0;">Qiziqish Klublari</h2>
                         <div class="admin-filter-group">
                             <input type="search" id="adminCommunitySearch" class="admin-input" placeholder="Klub/Guruh nomi...">
+                            <select id="adminGroupKindFilter" class="admin-input">
+                                <option value="all">Guruh + Kanal</option>
+                                <option value="group">Faqat Guruhlar</option>
+                                <option value="channel">Faqat Kanallar</option>
+                            </select>
                             <button type="button" id="adminCommunityFilterBtn" class="btn btn-secondary btn-sm">Qidirish</button>
+                            <button type="button" id="adminCreateOfficialGroupBtn" class="btn btn-primary btn-sm">+ Rasmiy Kanal/Guruh</button>
                         </div>
                     </div>
                     <div id="adminClubsList" class="admin-list"></div>
                 </div>
                 <div class="card profile-card">
-                    <h2 class="section-title">Guruhlar va Kanallar</h2>
+                    <h2 class="section-title">Guruhlar va Kanallar Boshqaruvi</h2>
                     <div id="adminGroupsList" class="admin-list"></div>
                 </div>
             </section>
@@ -498,10 +504,10 @@
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <script src="i18n.js?v=58"></script>
-    <script src="subtext_v7.js?v=58"></script>
-    <script src="payments_v9.js?v=58"></script>
-    <script src="app.js?v=58"></script>
-    <script src="admin.js?v=58"></script>
+    <script src="i18n.js?v=59"></script>
+    <script src="subtext_v7.js?v=59"></script>
+    <script src="payments_v9.js?v=59"></script>
+    <script src="app.js?v=59"></script>
+    <script src="admin.js?v=59"></script>
 </body>
 </html>

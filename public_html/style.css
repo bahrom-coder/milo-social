@@ -8041,6 +8041,123 @@ body[data-page="login"] .auth-wrapper {
     }
 }
 
+/* ---- P2P Transfer Cards, Group Polls, Mute/Admin Badges & Mini Audio Bar ---- */
+.msg-transfer-card {
+    display: grid;
+    gap: 4px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    min-width: 170px;
+}
+.msg-transfer-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #10b981;
+}
+.msg-transfer-amount {
+    font-size: 1.06rem;
+    font-weight: 800;
+}
+
+.group-poll-card {
+    margin-top: 6px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    display: grid;
+    gap: 6px;
+    min-width: 220px;
+}
+.group-poll-q {
+    font-size: 0.88rem;
+}
+.group-poll-opt {
+    position: relative;
+    overflow: hidden;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+}
+.group-poll-opt.voted {
+    border-color: var(--primary);
+}
+.group-poll-bar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: rgba(59, 130, 246, 0.22);
+    pointer-events: none;
+    transition: width 0.25s ease;
+}
+.group-poll-opt-row {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.82rem;
+}
+
+.mute-badge {
+    margin-left: 5px;
+    font-size: 0.78rem;
+    opacity: 0.75;
+}
+.notif-pref-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    cursor: pointer;
+}
+
+.milo-mini-audio-bar {
+    position: fixed;
+    right: 18px;
+    bottom: 22px;
+    z-index: 95;
+    width: min(350px, calc(100vw - 24px));
+    padding: 10px 12px;
+    display: grid;
+    gap: 6px;
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(12px);
+}
+.milo-mini-audio-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.milo-mini-audio-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.milo-mini-audio-seek {
+    flex: 1;
+    min-width: 60px;
+}
+@media (max-width: 767px) {
+    .milo-mini-audio-bar {
+        right: 12px;
+        bottom: 74px;
+    }
+}
+
 
 
 

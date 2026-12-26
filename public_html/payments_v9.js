@@ -446,6 +446,92 @@ async function openWalletModal(onSuccess = null) {
             body.appendChild(lockedDon);
         }
 
+        // P2P Wallet Transfer (So'm / Tanga)
+        const p2pBox = document.createElement('div');
+        p2pBox.className = 'verify-box';
+        const p2pTitle = document.createElement('strong');
+        p2pTitle.className = 'builder-title';
+        p2pTitle.textContent = '💸 Do\'stga pul yoki tanga o\'tkazish (P2P)';
+        const p2pForm = document.createElement('form');
+        p2pForm.style.display = 'grid';
+        p2pForm.style.gap = '8px';
+
+        const p2pRow = document.createElement('div');
+        p2pRow.className = 'schedule-row';
+        const p2pUser = document.createElement('input');
+        p2pUser.type = 'text';
+        p2pUser.maxLength = 40;
+        p2pUser.placeholder = '@username';
+        p2pUser.required = true;
+        const p2pCur = document.createElement('select');
+        p2pCur.className = 'lang-select';
+        p2pCur.innerHTML = '<option value="uzs">So\'m (UZS)</option><option value="coins">🪙 Tanga</option>';
+        const p2pAmt = document.createElement('input');
+        p2pAmt.type = 'number';
+        p2pAmt.min = '1';
+        p2pAmt.step = '1';
+        p2pAmt.value = '5000';
+        p2pAmt.placeholder = 'Miqdor';
+        p2pAmt.required = true;
+        p2pCur.onchange = () => {
+            p2pAmt.value = p2pCur.value === 'coins' ? '10' : '5000';
+        };
+        [p2pUser, p2pAmt].forEach((inp) => {
+            inp.style.flex = '1';
+            inp.style.padding = '8px 12px';
+            inp.style.borderRadius = '10px';
+            inp.style.border = '1px solid var(--border-strong)';
+            inp.style.background = 'var(--surface)';
+            inp.style.color = 'var(--text)';
+        });
+        p2pRow.append(p2pUser, p2pCur, p2pAmt);
+
+        const p2pNote = document.createElement('input');
+        p2pNote.type = 'text';
+        p2pNote.maxLength = 120;
+        p2pNote.placeholder = 'Izoh (ixtiyoriy, masalan: Kofe uchun)';
+        p2pNote.style.cssText = 'padding:8px 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);';
+
+        const p2pBtn = document.createElement('button');
+        p2pBtn.type = 'submit';
+        p2pBtn.className = 'btn btn-primary btn-sm';
+        p2pBtn.textContent = '💸 Hozir o\'tkazish';
+
+        p2pForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const recipientUsername = p2pUser.value.trim().replace(/^@/, '');
+            const currency = p2pCur.value;
+            const amount = Number(p2pAmt.value || 0);
+            if (!recipientUsername || amount <= 0) {
+                if (typeof showToast === 'function') showToast('Foydalanuvchi va miqdorni kiriting');
+                return;
+            }
+            p2pBtn.disabled = true;
+            try {
+                const r = await apiFetch('payments.php?action=transfer', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        recipient_username: recipientUsername,
+                        currency,
+                        amount,
+                        note: p2pNote.value.trim(),
+                    }),
+                });
+                updateTopbarWalletDisplay(r.wallet_balance_uzs, r.coins_balance);
+                if (typeof showToast === 'function') showToast(r.message);
+                if (typeof onSuccess === 'function') onSuccess(r);
+                openWalletModal(onSuccess);
+            } catch (err) {
+                if (typeof showToast === 'function') showToast(err.message);
+                p2pBtn.disabled = false;
+            }
+        };
+        p2pForm.append(p2pRow, p2pNote, p2pBtn);
+        p2pBox.append(p2pTitle, p2pForm);
+        if (donationsOn) {
+            body.appendChild(p2pBox);
+        }
+
         // Pul yechib olish (Uzcard / Humo Payouts)
         const payoutBox = document.createElement('div');
         payoutBox.className = 'verify-box';
@@ -558,6 +644,30 @@ async function openWalletModal(onSuccess = null) {
             lockedPoMsg.textContent = 'Kartaga pul yechish (Payouts) administrator tomonidan vaqtincha o\'chirilgan.';
             lockedPo.appendChild(lockedPoMsg);
             body.appendChild(lockedPo);
+        }
+
+        // Recent P2P Transfers
+        const trs = Array.isArray(res.transfers) ? res.transfers : [];
+        if (trs.length > 0) {
+            const trLbl = document.createElement('strong');
+            trLbl.className = 'builder-title';
+            trLbl.textContent = 'So\'nggi P2P o\'tkazmalar';
+            body.appendChild(trLbl);
+            trs.slice(0, 6).forEach((tr) => {
+                const row = document.createElement('div');
+                row.className = 'admin-row';
+                const left = document.createElement('span');
+                left.style.fontSize = '0.82rem';
+                const who = tr.is_outgoing ? `↗ @${tr.recipient_username}` : `↙ @${tr.sender_username}`;
+                left.textContent = `${who}${tr.note ? ' • ' + tr.note : ''}`;
+                const right = document.createElement('strong');
+                right.style.fontSize = '0.84rem';
+                const amtStr = tr.currency === 'coins' ? `${tr.amount} 🪙` : formatUzs(tr.amount);
+                right.textContent = (tr.is_outgoing ? '-' : '+') + amtStr;
+                right.style.color = tr.is_outgoing ? 'var(--danger, #e11d48)' : 'var(--success, #16a34a)';
+                row.append(left, right);
+                body.appendChild(row);
+            });
         }
 
         // Recent Transactions
@@ -1502,3 +1612,80 @@ function openStreamDonateModal(stream, onDonated) {
     methodsRow.append(walletBtn, paymeBtn, clickBtn);
     body.append(balPill, chips, amtInput, msgInput, methodsRow);
 }
+
+window.openP2PTransferModal = function openP2PTransferModal(prefillUsername = '', onDone = null) {
+    const cleanTarget = String(prefillUsername || '').trim().replace(/^@/, '');
+    const modal = ensurePaymentModal();
+    const title = document.getElementById('payModalTitle');
+    const body = document.getElementById('payModalBody');
+    title.textContent = cleanTarget ? `💸 @${cleanTarget} ga o'tkazma` : '💸 P2P O\'tkazma';
+    body.textContent = '';
+
+    const form = document.createElement('form');
+    form.className = 'verify-box';
+    form.style.display = 'grid';
+    form.style.gap = '10px';
+
+    const uInp = document.createElement('input');
+    uInp.type = 'text';
+    uInp.placeholder = '@username';
+    uInp.value = cleanTarget;
+    uInp.required = true;
+
+    const curRow = document.createElement('div');
+    curRow.className = 'schedule-row';
+    const curSel = document.createElement('select');
+    curSel.className = 'lang-select';
+    curSel.innerHTML = '<option value="uzs">So\'m (UZS)</option><option value="coins">🪙 Tanga</option>';
+    const amtInp = document.createElement('input');
+    amtInp.type = 'number';
+    amtInp.min = '1';
+    amtInp.value = '5000';
+    amtInp.required = true;
+    curSel.onchange = () => { amtInp.value = curSel.value === 'coins' ? '10' : '5000'; };
+    curRow.append(curSel, amtInp);
+
+    const noteInp = document.createElement('input');
+    noteInp.type = 'text';
+    noteInp.maxLength = 120;
+    noteInp.placeholder = 'Izoh (ixtiyoriy)...';
+
+    [uInp, amtInp, noteInp].forEach((inp) => {
+        inp.style.cssText = 'padding:9px 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);';
+    });
+
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'submit';
+    sendBtn.className = 'btn btn-primary btn-sm';
+    sendBtn.textContent = '💸 O\'tkazishni tasdiqlash';
+
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        const u = uInp.value.trim().replace(/^@/, '');
+        const amt = Number(amtInp.value || 0);
+        if (!u || amt <= 0) return;
+        sendBtn.disabled = true;
+        try {
+            const res = await apiFetch('payments.php?action=transfer', {
+                method: 'POST',
+                body: JSON.stringify({
+                    recipient_username: u,
+                    currency: curSel.value,
+                    amount: amt,
+                    note: noteInp.value.trim(),
+                }),
+            });
+            updateTopbarWalletDisplay(res.wallet_balance_uzs, res.coins_balance);
+            if (typeof showToast === 'function') showToast(res.message);
+            modal.classList.add('hidden');
+            if (typeof onDone === 'function') onDone(res);
+        } catch (err) {
+            if (typeof showToast === 'function') showToast(err.message);
+            sendBtn.disabled = false;
+        }
+    };
+
+    form.append(uInp, curRow, noteInp, sendBtn);
+    body.appendChild(form);
+    modal.classList.remove('hidden');
+};

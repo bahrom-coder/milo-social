@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS `users` (
     `typing_until` DATETIME NULL DEFAULT NULL,
     `referred_by_id` INT UNSIGNED NULL DEFAULT NULL,
     `verification_status` ENUM('none', 'pending', 'verified', 'rejected') NOT NULL DEFAULT 'none',
+    `notif_prefs` TEXT NULL DEFAULT NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_users_username` (`username`),
@@ -288,7 +289,7 @@ CREATE TABLE IF NOT EXISTS `messages` (
     `updated_at` DATETIME NULL DEFAULT NULL,
     `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
     `expires_at` DATETIME NULL DEFAULT NULL,
-    `message_type` ENUM('normal', 'view_once', 'game') NOT NULL DEFAULT 'normal',
+    `message_type` ENUM('normal', 'view_once', 'game', 'transfer') NOT NULL DEFAULT 'normal',
     `is_view_once` TINYINT(1) NOT NULL DEFAULT 0,
     `viewed_at` DATETIME NULL DEFAULT NULL,
     `game_data_json` TEXT NULL DEFAULT NULL,
@@ -568,6 +569,9 @@ CREATE TABLE IF NOT EXISTS `chat_groups` (
     `name` VARCHAR(80) NOT NULL,
     `description` VARCHAR(250) NULL DEFAULT NULL,
     `kind` ENUM('group', 'channel') NOT NULL DEFAULT 'group',
+    `invite_token` VARCHAR(32) NULL DEFAULT NULL,
+    `is_verified` TINYINT(1) NOT NULL DEFAULT 0,
+    `is_frozen` TINYINT(1) NOT NULL DEFAULT 0,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_cg_kind` (`kind`, `id`),
@@ -577,7 +581,8 @@ CREATE TABLE IF NOT EXISTS `chat_groups` (
 CREATE TABLE IF NOT EXISTS `chat_group_members` (
     `group_id` INT UNSIGNED NOT NULL,
     `user_id` INT UNSIGNED NOT NULL,
-    `role` ENUM('owner', 'member') NOT NULL DEFAULT 'member',
+    `role` ENUM('owner', 'admin', 'member') NOT NULL DEFAULT 'member',
+    `is_muted` TINYINT(1) NOT NULL DEFAULT 0,
     `joined_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`group_id`, `user_id`),
     CONSTRAINT `fk_cgm_group` FOREIGN KEY (`group_id`) REFERENCES `chat_groups` (`id`) ON DELETE CASCADE,
@@ -596,6 +601,7 @@ CREATE TABLE IF NOT EXISTS `chat_group_messages` (
     `file_size` INT UNSIGNED NULL DEFAULT NULL,
     `forwarded_from_username` VARCHAR(40) NULL DEFAULT NULL,
     `is_pinned` TINYINT(1) NOT NULL DEFAULT 0,
+    `poll_json` TEXT NULL DEFAULT NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_cgmsg_group` (`group_id`, `id`),
@@ -1082,6 +1088,7 @@ CREATE TABLE IF NOT EXISTS `conversation_prefs` (
     `partner_id` INT UNSIGNED NOT NULL,
     `folder` ENUM('personal', 'archive') NOT NULL DEFAULT 'personal',
     `is_archived` TINYINT(1) NOT NULL DEFAULT 0,
+    `is_muted` TINYINT(1) NOT NULL DEFAULT 0,
     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`user_id`, `partner_id`),
     CONSTRAINT `fk_cp_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
@@ -1350,4 +1357,33 @@ CREATE TABLE IF NOT EXISTS `verification_requests` (
     KEY `idx_vr_user` (`user_id`),
     KEY `idx_vr_status` (`status`, `id`),
     CONSTRAINT `fk_vr_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 34. P2P hamyon o'tkazmalari (So'm / Tanga)
+CREATE TABLE IF NOT EXISTS `wallet_transfers` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `sender_id` INT UNSIGNED NOT NULL,
+    `recipient_id` INT UNSIGNED NOT NULL,
+    `currency` ENUM('uzs', 'coins') NOT NULL DEFAULT 'uzs',
+    `amount` BIGINT UNSIGNED NOT NULL,
+    `note` VARCHAR(240) NULL DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_wt_sender` (`sender_id`, `id`),
+    KEY `idx_wt_recipient` (`recipient_id`, `id`),
+    CONSTRAINT `fk_wt_sender` FOREIGN KEY (`sender_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_wt_recipient` FOREIGN KEY (`recipient_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 35. Guruh va kanal chat so'rovnomasi ovozlari
+CREATE TABLE IF NOT EXISTS `chat_group_poll_votes` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `message_id` INT UNSIGNED NOT NULL,
+    `user_id` INT UNSIGNED NOT NULL,
+    `option_idx` TINYINT UNSIGNED NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_cgpv_msg_user` (`message_id`, `user_id`),
+    CONSTRAINT `fk_cgpv_msg` FOREIGN KEY (`message_id`) REFERENCES `chat_group_messages` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_cgpv_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

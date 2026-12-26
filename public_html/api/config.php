@@ -1978,6 +1978,70 @@ function notifyMentions(PDO $pdo, int $actorId, int $postId, string $content): v
     }
 }
 
+function getUserNotificationPrefs(PDO $pdo, int $userId): array
+{
+    $defaults = [
+        'likes'    => true,
+        'comments' => true,
+        'follows'  => true,
+        'messages' => true,
+        'live'     => true,
+        'market'   => true,
+        'dnd'      => false,
+    ];
+    try {
+        $st = $pdo->prepare('SELECT notif_prefs FROM users WHERE id = :id LIMIT 1');
+        $st->execute([':id' => $userId]);
+        $raw = $st->fetchColumn();
+        if (is_string($raw) && $raw !== '') {
+            $parsed = json_decode($raw, true);
+            if (is_array($parsed)) {
+                foreach ($defaults as $k => $v) {
+                    if (array_key_exists($k, $parsed)) {
+                        $defaults[$k] = (bool) $parsed[$k];
+                    }
+                }
+            }
+        }
+    } catch (Throwable $ignore) {
+    }
+    return $defaults;
+}
+
+function shouldDeliverNotification(PDO $pdo, int $recipientId, int $actorId, string $type): bool
+{
+    if ($type === 'system') {
+        return true;
+    }
+    $prefs = getUserNotificationPrefs($pdo, $recipientId);
+    if (!empty($prefs['dnd'])) {
+        return false;
+    }
+    $prefKey = match ($type) {
+        'like'             => 'likes',
+        'comment', 'mention', 'repost' => 'comments',
+        'follow', 'follow_request'     => 'follows',
+        'message', 'call'  => 'messages',
+        'live'             => 'live',
+        'donate', 'gift'   => 'market',
+        default            => null,
+    };
+    if ($prefKey !== null && array_key_exists($prefKey, $prefs) && !$prefs[$prefKey]) {
+        return false;
+    }
+    if ($type === 'message' || $type === 'call') {
+        try {
+            $st = $pdo->prepare('SELECT is_muted FROM conversation_prefs WHERE user_id = :u AND partner_id = :p LIMIT 1');
+            $st->execute([':u' => $recipientId, ':p' => $actorId]);
+            if ((int) ($st->fetchColumn() ?: 0) === 1) {
+                return false;
+            }
+        } catch (Throwable $ignore) {
+        }
+    }
+    return true;
+}
+
 function createNotification(PDO $pdo, int $recipientId, int $actorId, string $type, ?int $postId = null): void
 {
     if ($recipientId <= 0 || $recipientId === $actorId) {
@@ -1985,6 +2049,10 @@ function createNotification(PDO $pdo, int $recipientId, int $actorId, string $ty
     }
 
     if (!in_array($type, ['like', 'comment', 'follow', 'mention', 'repost', 'message', 'call', 'live', 'follow_request', 'donate', 'gift', 'system'], true)) {
+        return;
+    }
+
+    if (!shouldDeliverNotification($pdo, $recipientId, $actorId, $type)) {
         return;
     }
 

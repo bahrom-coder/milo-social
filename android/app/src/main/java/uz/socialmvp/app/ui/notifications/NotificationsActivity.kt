@@ -5,7 +5,11 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -14,9 +18,11 @@ import kotlinx.coroutines.launch
 import uz.socialmvp.app.data.local.TokenManager
 import uz.socialmvp.app.data.model.MarkReadRequest
 import uz.socialmvp.app.data.model.NotificationItem
+import uz.socialmvp.app.data.model.NotificationPrefsDto
 import uz.socialmvp.app.data.remote.RetrofitClient
 import uz.socialmvp.app.databinding.ActivityNotificationsBinding
 import uz.socialmvp.app.databinding.ItemNotificationBinding
+import uz.socialmvp.app.ui.common.GlobalAudioManager
 import uz.socialmvp.app.ui.detail.PostDetailActivity
 import uz.socialmvp.app.ui.profile.ProfileActivity
 
@@ -39,7 +45,91 @@ class NotificationsActivity : AppCompatActivity() {
         binding.recyclerNotifications.adapter = adapter
 
         binding.btnMarkAllRead.setOnClickListener { markAllRead() }
+        binding.btnNotifSettings.setOnClickListener { showNotifPrefsDialog() }
         loadNotifications()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        GlobalAudioManager.attachMiniBar(this, bottomMarginDp = 16)
+    }
+
+    private fun showNotifPrefsDialog() {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.getNotificationPrefs()
+                val p = res.prefs
+                val box = LinearLayout(this@NotificationsActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(44, 16, 44, 8)
+                }
+                val cbDnd = CheckBox(this@NotificationsActivity).apply {
+                    text = "🔕 Bezovta qilmaslik (DND)"
+                    isChecked = p.dnd
+                }
+                val cbMsg = CheckBox(this@NotificationsActivity).apply {
+                    text = "✉️ Shaxsiy xabarlar"
+                    isChecked = p.messages
+                }
+                val cbLikes = CheckBox(this@NotificationsActivity).apply {
+                    text = "❤️ Layklar"
+                    isChecked = p.likes
+                }
+                val cbComments = CheckBox(this@NotificationsActivity).apply {
+                    text = "💬 Izohlar va @mention"
+                    isChecked = p.comments
+                }
+                val cbFollows = CheckBox(this@NotificationsActivity).apply {
+                    text = "👥 Obunachilar"
+                    isChecked = p.follows
+                }
+                val cbLive = CheckBox(this@NotificationsActivity).apply {
+                    text = "📺 Jonli efirlar"
+                    isChecked = p.live
+                }
+                val cbMarket = CheckBox(this@NotificationsActivity).apply {
+                    text = "🛍 Donat va Bozor"
+                    isChecked = p.market
+                }
+                val tvSummary = TextView(this@NotificationsActivity).apply {
+                    text = "\nOvozsiz suhbatlar: ${res.mutedChats} • Guruhlar: ${res.mutedGroups}"
+                    textSize = 12f
+                }
+                listOf(cbDnd, cbMsg, cbLikes, cbComments, cbFollows, cbLive, cbMarket, tvSummary).forEach {
+                    box.addView(it)
+                }
+
+                AlertDialog.Builder(this@NotificationsActivity)
+                    .setTitle("🔔 Bildirishnoma sozlamalari")
+                    .setView(box)
+                    .setPositiveButton("Saqlash") { _, _ ->
+                        lifecycleScope.launch {
+                            runCatching {
+                                api.saveNotificationPrefs(
+                                    request = NotificationPrefsDto(
+                                        likes = cbLikes.isChecked,
+                                        comments = cbComments.isChecked,
+                                        follows = cbFollows.isChecked,
+                                        messages = cbMsg.isChecked,
+                                        live = cbLive.isChecked,
+                                        market = cbMarket.isChecked,
+                                        dnd = cbDnd.isChecked
+                                    )
+                                )
+                            }.onSuccess { r ->
+                                Toast.makeText(this@NotificationsActivity, r.message ?: "Saqlandi!", Toast.LENGTH_SHORT).show()
+                            }.onFailure { err ->
+                                Toast.makeText(this@NotificationsActivity, RetrofitClient.parseError(err), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    .setNegativeButton("Bekor", null)
+                    .show()
+            }.onFailure {
+                Toast.makeText(this@NotificationsActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun loadNotifications() {

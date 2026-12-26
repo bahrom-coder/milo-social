@@ -53,14 +53,17 @@ import uz.socialmvp.app.data.model.DeleteMessageRequest
 import uz.socialmvp.app.data.model.DirectMessage
 import uz.socialmvp.app.data.model.EditMessageRequest
 import uz.socialmvp.app.data.model.ForwardMessageRequest
+import uz.socialmvp.app.data.model.MuteConversationRequest
 import uz.socialmvp.app.data.model.ReactMessageRequest
 import uz.socialmvp.app.data.model.TranslateRequest
 import uz.socialmvp.app.data.model.TypingRequest
 import uz.socialmvp.app.data.model.ViewOnceOpenRequest
+import uz.socialmvp.app.data.model.WalletTransferRequest
 import uz.socialmvp.app.data.remote.RetrofitClient
 import uz.socialmvp.app.databinding.ActivityMessagesBinding
 import uz.socialmvp.app.databinding.ItemConversationBinding
 import uz.socialmvp.app.databinding.ItemMessageBinding
+import uz.socialmvp.app.ui.common.GlobalAudioManager
 import uz.socialmvp.app.ui.common.SheetAction
 import uz.socialmvp.app.ui.common.bounceTap
 import uz.socialmvp.app.ui.common.showFullscreenImageViewer
@@ -240,6 +243,8 @@ class MessagesActivity : AppCompatActivity() {
         binding.chatInputBar.visibility = View.GONE
         binding.btnNewChat.visibility = View.VISIBLE
         binding.btnChatSearch.visibility = View.GONE
+        binding.btnChatTransfer.visibility = View.GONE
+        binding.btnChatMute.visibility = View.GONE
         binding.btnChatAudioCall.visibility = View.GONE
         binding.btnChatVideoCall.visibility = View.GONE
         binding.recyclerChat.adapter = convAdapter
@@ -305,6 +310,26 @@ class MessagesActivity : AppCompatActivity() {
                 offlineStore.saveThread(targetId, res.messages)
                 binding.tvChatTitle.text = "@${res.partner.username}"
                 updatePartnerStatus(res.partner)
+                binding.btnChatTransfer.visibility = View.VISIBLE
+                binding.btnChatMute.visibility = View.VISIBLE
+                var isMutedNow = res.partner.isMuted
+                binding.btnChatMute.text = if (isMutedNow) "🔇" else "🔔"
+                binding.btnChatMute.setOnClickListener {
+                    lifecycleScope.launch {
+                        runCatching {
+                            api.muteConversation(request = MuteConversationRequest(targetId))
+                        }.onSuccess { mr ->
+                            isMutedNow = mr.isMuted
+                            binding.btnChatMute.text = if (isMutedNow) "🔇" else "🔔"
+                            Toast.makeText(this@MessagesActivity, mr.message ?: "Yangilandi", Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            Toast.makeText(this@MessagesActivity, RetrofitClient.parseError(err), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                binding.btnChatTransfer.setOnClickListener {
+                    showChatTransferDialog(res.partner.username)
+                }
                 binding.btnChatAudioCall.visibility = View.VISIBLE
                 binding.btnChatVideoCall.visibility = View.VISIBLE
                 binding.btnChatAudioCall.setOnClickListener {
@@ -520,7 +545,7 @@ class MessagesActivity : AppCompatActivity() {
             fun bind(c: ConversationItem) {
                 b.tvConvInitial.text = c.partnerUsername.firstOrNull()?.uppercase() ?: "?"
                 b.viewOnlineDot.visibility = if (c.partnerOnline) View.VISIBLE else View.GONE
-                b.tvConvTitle.text = "@${c.partnerUsername}"
+                b.tvConvTitle.text = if (c.isMuted) "@${c.partnerUsername} 🔇" else "@${c.partnerUsername}"
                 b.tvConvPreview.text = c.lastMessage.ifBlank { "Xabar yo'q" }
                 b.tvConvTime.text = c.lastAt
                 if (c.unreadCount > 0) {
@@ -615,17 +640,60 @@ class MessagesActivity : AppCompatActivity() {
         }
     }
 
-    private fun playAudioUrl(url: String) {
-        runCatching {
-            mediaPlayer?.release()
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(url)
-                setOnPreparedListener { it.start() }
-                prepareAsync()
-            }
-        }.onFailure {
-            Toast.makeText(this, "Audioni ijro etib bo'lmadi", Toast.LENGTH_SHORT).show()
+    override fun onResume() {
+        super.onResume()
+        GlobalAudioManager.attachMiniBar(this, bottomMarginDp = 68)
+    }
+
+    private fun showChatTransferDialog(partnerUsername: String) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(44, 16, 44, 8)
         }
+        val chkCoins = android.widget.CheckBox(this).apply {
+            text = "🪙 Tanga yuborish (belgilanmasa — So'm)"
+        }
+        val etAmt = EditText(this).apply {
+            hint = "Miqdor"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText("5000")
+        }
+        val etNote = EditText(this).apply {
+            hint = "Izoh (ixtiyoriy)"
+        }
+        chkCoins.setOnCheckedChangeListener { _, isCoins ->
+            etAmt.setText(if (isCoins) "10" else "5000")
+        }
+        box.addView(chkCoins)
+        box.addView(etAmt)
+        box.addView(etNote)
+
+        AlertDialog.Builder(this)
+            .setTitle("💸 @$partnerUsername ga P2P O'tkazma")
+            .setView(box)
+            .setPositiveButton("Yuborish") { _, _ ->
+                val amt = etAmt.text.toString().trim().toLongOrNull() ?: 0L
+                val cur = if (chkCoins.isChecked) "coins" else "uzs"
+                val note = etNote.text.toString().trim()
+                if (amt <= 0L) return@setPositiveButton
+                val api = RetrofitClient.getApiService(tokenManager)
+                lifecycleScope.launch {
+                    runCatching {
+                        api.walletTransfer(request = WalletTransferRequest(partnerUsername, cur, amt, note))
+                    }.onSuccess { r ->
+                        Toast.makeText(this@MessagesActivity, r.message ?: "O'tkazildi!", Toast.LENGTH_SHORT).show()
+                        openThread(partnerId)
+                    }.onFailure { err ->
+                        Toast.makeText(this@MessagesActivity, RetrofitClient.parseError(err), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
+    private fun playAudioUrl(url: String) {
+        GlobalAudioManager.play(this, url, "🎙 @${activePartnerObj?.username ?: "Suhbat"} ovozli xabari")
     }
 
     private fun sendImageMessage(uri: Uri) {
@@ -1344,7 +1412,32 @@ class MessagesActivity : AppCompatActivity() {
                     }
 
                     val gd = m.gameData
-                    if (m.messageType == "game" && gd != null) {
+                    if (m.messageType == "transfer" && gd != null) {
+                        val ctx = b.root.context
+                        b.tvMsgText.visibility = View.GONE
+                        b.msgGameBox.visibility = View.VISIBLE
+                        b.msgGameBox.removeAllViews()
+                        val amtLabel = if (gd.currency == "coins") "${gd.amount} 🪙" else "${gd.amount} so'm"
+                        b.msgGameBox.addView(TextView(ctx).apply {
+                            text = "💸 P2P O'tkazma"
+                            textSize = 11.5f
+                            setTextColor(android.graphics.Color.parseColor("#10B981"))
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        })
+                        b.msgGameBox.addView(TextView(ctx).apply {
+                            text = amtLabel
+                            textSize = 17f
+                            setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.text_primary))
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        })
+                        if (!gd.note.isNullOrBlank()) {
+                            b.msgGameBox.addView(TextView(ctx).apply {
+                                text = gd.note
+                                textSize = 12.5f
+                                setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.text_secondary))
+                            })
+                        }
+                    } else if (m.messageType == "game" && gd != null) {
                         val ctx = b.root.context
                         val density = ctx.resources.displayMetrics.density
                         b.msgGameBox.visibility = View.VISIBLE

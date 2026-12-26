@@ -57,9 +57,11 @@ import uz.socialmvp.app.data.model.User
 import uz.socialmvp.app.data.model.VerifyEmailRequest
 import uz.socialmvp.app.data.model.VerifyPhoneRequest
 import uz.socialmvp.app.data.model.VoteNoteRequest
+import uz.socialmvp.app.data.model.WalletTransferRequest
 import uz.socialmvp.app.data.remote.RetrofitClient
 import uz.socialmvp.app.databinding.ActivityProfileBinding
 import uz.socialmvp.app.ui.admin.AdminActivity
+import uz.socialmvp.app.ui.common.GlobalAudioManager
 import uz.socialmvp.app.ui.common.SheetAction
 import uz.socialmvp.app.ui.common.showFullscreenImageViewer
 import uz.socialmvp.app.ui.common.showModernBottomSheet
@@ -111,6 +113,7 @@ class ProfileActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        GlobalAudioManager.attachMiniBar(this, bottomMarginDp = 16)
         if (reloadOnNextResume) {
             reloadOnNextResume = false
             loadProfile()
@@ -153,7 +156,13 @@ class ProfileActivity : AppCompatActivity() {
             onPinClick = { post -> togglePinPost(post.id) },
             onPublishDraftClick = { post -> publishDraft(post.id) },
             onAddNoteClick = { post -> promptAddNote(post.id) },
-            onVoteNoteClick = { noteId, isHelpful -> voteNote(noteId, isHelpful) }
+            onVoteNoteClick = { noteId, isHelpful -> voteNote(noteId, isHelpful) },
+            onPlayAudioClick = { post ->
+                val rel = post.audioPath
+                if (!rel.isNullOrBlank()) {
+                    GlobalAudioManager.play(this, RetrofitClient.resolveUrl(rel, tokenManager), "🎙 @${post.username} ovozli posti")
+                }
+            }
         )
 
         binding.recyclerProfilePosts.layoutManager = LinearLayoutManager(this)
@@ -1259,13 +1268,31 @@ class ProfileActivity : AppCompatActivity() {
                     setTextColor(androidx.core.content.ContextCompat.getColor(this@ProfileActivity, uz.socialmvp.app.R.color.success_text))
                     setBackgroundResource(uz.socialmvp.app.R.drawable.bg_chip_soft)
                 }
+                val btnP2pTransfer = android.widget.Button(this@ProfileActivity, null, android.R.attr.borderlessButtonStyle).apply {
+                    text = "💸 Do'stga pul / tanga o'tkazish (P2P) →"
+                    isAllCaps = false
+                    setTextColor(androidx.core.content.ContextCompat.getColor(this@ProfileActivity, uz.socialmvp.app.R.color.brand_primary))
+                    setBackgroundResource(uz.socialmvp.app.R.drawable.bg_chip_soft)
+                }
                 wrap.addView(etAmt)
                 wrap.addView(etPromo)
+                wrap.addView(btnP2pTransfer)
                 wrap.addView(btnShopLink)
                 wrap.addView(btnPayoutLink)
+                val lastTrSummary = w.transfers.take(2).joinToString("\n") { tr ->
+                    val dir = if (tr.isOutgoing) "↗ @${tr.recipientUsername}" else "↙ @${tr.senderUsername}"
+                    val amtTxt = if (tr.currency == "coins") "${tr.amount} 🪙" else "${tr.amount} so'm"
+                    "$dir: $amtTxt"
+                }
+                val msgText = buildString {
+                    append("Jonli sovg'alardan: ${w.giftsEarnedUzs} so'm\nSummani kiriting (Payme/Click) yoki Promo kod:")
+                    if (lastTrSummary.isNotBlank()) {
+                        append("\n\nSo'nggi P2P o'tkazmalar:\n$lastTrSummary")
+                    }
+                }
                 val walletDialog = AlertDialog.Builder(this@ProfileActivity)
                     .setTitle("💳 Hamyon: ${w.walletBalanceUzs} so'm • ${w.coinsBalance} 🪙")
-                    .setMessage("Jonli sovg'alardan: ${w.giftsEarnedUzs} so'm\nSummani kiriting (Payme/Click) yoki Promo kodni faollashtiring:")
+                    .setMessage(msgText)
                     .setView(wrap)
                     .setPositiveButton("Payme / Click") { _, _ ->
                         startWalletTopup("payme", etAmt.text.toString().toLongOrNull() ?: 10000L)
@@ -1298,6 +1325,10 @@ class ProfileActivity : AppCompatActivity() {
                         }
                     }
                     .create()
+                btnP2pTransfer.setOnClickListener {
+                    walletDialog.dismiss()
+                    showP2PTransferDialog()
+                }
                 btnShopLink.setOnClickListener {
                     walletDialog.dismiss()
                     reloadOnNextResume = true
@@ -1312,6 +1343,62 @@ class ProfileActivity : AppCompatActivity() {
                 Toast.makeText(this@ProfileActivity, it.localizedMessage ?: "Xatolik", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    private fun showP2PTransferDialog(prefillUser: String = "") {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(44, 16, 44, 8)
+        }
+        val etUser = EditText(this).apply {
+            hint = "Qabul qiluvchi (@username)"
+            if (prefillUser.isNotBlank()) setText(prefillUser)
+        }
+        val chkCoins = android.widget.CheckBox(this).apply {
+            text = "🪙 Tanga o'tkazish (belgilanmasa — So'm)"
+        }
+        val etAmt = EditText(this).apply {
+            hint = "Miqdor (so'm yoki tanga)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText("5000")
+        }
+        val etNote = EditText(this).apply {
+            hint = "Izoh (ixtiyoriy)"
+        }
+        chkCoins.setOnCheckedChangeListener { _, isCoins ->
+            etAmt.setText(if (isCoins) "10" else "5000")
+        }
+        box.addView(etUser)
+        box.addView(chkCoins)
+        box.addView(etAmt)
+        box.addView(etNote)
+
+        AlertDialog.Builder(this)
+            .setTitle("💸 P2P O'tkazma")
+            .setView(box)
+            .setPositiveButton("O'tkazish") { _, _ ->
+                val target = etUser.text.toString().trim().removePrefix("@")
+                val amt = etAmt.text.toString().trim().toLongOrNull() ?: 0L
+                val cur = if (chkCoins.isChecked) "coins" else "uzs"
+                val note = etNote.text.toString().trim()
+                if (target.isBlank() || amt <= 0L) {
+                    Toast.makeText(this, "Foydalanuvchi va miqdorni kiriting", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val api = RetrofitClient.getApiService(tokenManager)
+                lifecycleScope.launch {
+                    runCatching {
+                        api.walletTransfer(request = WalletTransferRequest(target, cur, amt, note))
+                    }.onSuccess { r ->
+                        Toast.makeText(this@ProfileActivity, r.message ?: "O'tkazildi!", Toast.LENGTH_SHORT).show()
+                        loadProfile()
+                    }.onFailure { err ->
+                        Toast.makeText(this@ProfileActivity, RetrofitClient.parseError(err), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
     }
 
     private fun showVipPriceDialog(currentPrice: Long) {

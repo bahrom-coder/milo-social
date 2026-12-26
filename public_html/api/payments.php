@@ -81,6 +81,13 @@ try {
             handleRedeemPromo($pdo, $userId, $input);
             break;
 
+        case 'transfer':
+            if ($method !== 'POST') jsonError('POST metodi kerak', 405);
+            executeWithSchemaSync($pdo, static function () use ($pdo, $userId, $input): void {
+                handleWalletTransfer($pdo, $userId, $input);
+            }, 'WalletTransfer');
+            break;
+
         default:
             jsonError('Noma\'lum payments action', 400);
     }
@@ -149,6 +156,32 @@ function handleGetWallet(PDO $pdo, int $userId): never
     $sdEarnedSt->execute([':uid' => $userId]);
     $paidSalesUzs = (int) $ppEarnedSt->fetchColumn() + (int) $stEarnedSt->fetchColumn() + (int) $sdEarnedSt->fetchColumn();
 
+    $transfers = [];
+    try {
+        $trStmt = $pdo->prepare(
+            'SELECT wt.*, su.username AS sender_username, ru.username AS recipient_username
+             FROM wallet_transfers wt
+             INNER JOIN users su ON su.id = wt.sender_id
+             INNER JOIN users ru ON ru.id = wt.recipient_id
+             WHERE wt.sender_id = :u1 OR wt.recipient_id = :u2
+             ORDER BY wt.id DESC LIMIT 15'
+        );
+        $trStmt->execute([':u1' => $userId, ':u2' => $userId]);
+        $transfers = array_map(static fn (array $r): array => [
+            'id'                 => (int) $r['id'],
+            'sender_id'          => (int) $r['sender_id'],
+            'sender_username'    => (string) $r['sender_username'],
+            'recipient_id'       => (int) $r['recipient_id'],
+            'recipient_username' => (string) $r['recipient_username'],
+            'currency'           => (string) $r['currency'],
+            'amount'             => (int) $r['amount'],
+            'note'               => ($r['note'] ?? null) !== null ? (string) $r['note'] : null,
+            'is_outgoing'        => (int) $r['sender_id'] === $userId,
+            'created_at'         => (string) $r['created_at'],
+        ], $trStmt->fetchAll());
+    } catch (Throwable $ignore) {
+    }
+
     jsonResponse([
         'success'            => true,
         'wallet_balance_uzs' => $balances['wallet_balance_uzs'],
@@ -165,6 +198,7 @@ function handleGetWallet(PDO $pdo, int $userId): never
         'paid_sales_uzs'     => $paidSalesUzs,
         'transactions'       => $transactions,
         'received_donations' => $receivedDonations,
+        'transfers'          => $transfers,
     ]);
 }
 
@@ -1062,4 +1096,137 @@ function handleRedeemPromo(PDO $pdo, int $userId, array $input): never
         'wallet_balance_uzs' => $balances['wallet_balance_uzs'],
         'coins_balance'      => $balances['coins_balance'],
     ]);
+}
+
+function handleWalletTransfer(PDO $pdo, int $senderId, array $input): never
+{
+    enforceRateLimit($pdo, 'transfer', (string) $senderId, 20, 60);
+
+    $targetId       = (int) ($input['receiver_id'] ?? $input['recipient_id'] ?? 0);
+    $targetUsername = ltrim(trim((string) ($input['recipient_username'] ?? $input['target_username'] ?? $input['username'] ?? '')), '@');
+    $currency       = strtolower(trim((string) ($input['currency'] ?? 'uzs')));
+    $amount         = (int) ($input['amount'] ?? 0);
+    $note           = mb_substr(trim((string) ($input['note'] ?? '')), 0, 240, 'UTF-8');
+
+    if (!in_array($currency, ['uzs', 'coins'], true)) {
+        jsonError('Valyuta uzs yoki coins bo\'lishi kerak', 422);
+    }
+    if ($currency === 'uzs' && ($amount < 1000 || $amount > 50000000)) {
+        jsonError('So\'m o\'tkazmasi 1 000 dan 50 000 000 so\'mgacha bo\'lishi kerak', 422);
+    }
+    if ($currency === 'coins' && ($amount < 1 || $amount > 100000)) {
+        jsonError('Tanga o\'tkazmasi 1 dan 100 000 tangagacha bo\'lishi kerak', 422);
+    }
+
+    if ($targetId > 0) {
+        $uSt = $pdo->prepare('SELECT id, username, is_banned FROM users WHERE id = :id LIMIT 1');
+        $uSt->execute([':id' => $targetId]);
+    } elseif ($targetUsername !== '') {
+        $uSt = $pdo->prepare('SELECT id, username, is_banned FROM users WHERE username = :u LIMIT 1');
+        $uSt->execute([':u' => $targetUsername]);
+    } else {
+        jsonError('Qabul qiluvchi @username yoki receiver_id kiriting', 422);
+    }
+    $recipient = $uSt->fetch();
+    if (!$recipient || (int) $recipient['is_banned'] === 1) {
+        jsonError('Qabul qiluvchi foydalanuvchi topilmadi', 404);
+    }
+    $recipientId   = (int) $recipient['id'];
+    $recipientName = (string) $recipient['username'];
+    if ($recipientId === $senderId) {
+        jsonError('O\'zingizga o\'tkazma qila olmaysiz', 422);
+    }
+    if (isBlockedBetween($pdo, $senderId, $recipientId)) {
+        jsonError('Ushbu foydalanuvchi bilan o\'tkazma ruxsat etilmagan', 403);
+    }
+
+    $firstLock  = min($senderId, $recipientId);
+    $secondLock = max($senderId, $recipientId);
+    $msgId      = 0;
+    $transferId = 0;
+
+    try {
+        $pdo->beginTransaction();
+
+        $lockStmt = $pdo->prepare('SELECT id, wallet_balance_uzs, coins_balance FROM users WHERE id IN (:id1, :id2) ORDER BY id ASC FOR UPDATE');
+        $lockStmt->execute([':id1' => $firstLock, ':id2' => $secondLock]);
+        $rows = [];
+        foreach ($lockStmt->fetchAll() as $r) {
+            $rows[(int) $r['id']] = $r;
+        }
+        $sRow = $rows[$senderId] ?? null;
+        if (!$sRow) {
+            throw new RuntimeException('Foydalanuvchi topilmadi');
+        }
+
+        if ($currency === 'coins') {
+            if ((int) $sRow['coins_balance'] < $amount) {
+                throw new RuntimeException("Tangalar yetarli emas ({$amount} tanga kerak)");
+            }
+            $pdo->prepare('UPDATE users SET coins_balance = coins_balance - :a WHERE id = :id')->execute([':a' => $amount, ':id' => $senderId]);
+            $pdo->prepare('UPDATE users SET coins_balance = coins_balance + :a WHERE id = :id')->execute([':a' => $amount, ':id' => $recipientId]);
+        } else {
+            if ((int) $sRow['wallet_balance_uzs'] < $amount) {
+                throw new RuntimeException('Hamyonda mablag\' yetarli emas');
+            }
+            $pdo->prepare('UPDATE users SET wallet_balance_uzs = wallet_balance_uzs - :a WHERE id = :id')->execute([':a' => $amount, ':id' => $senderId]);
+            $pdo->prepare('UPDATE users SET wallet_balance_uzs = wallet_balance_uzs + :a WHERE id = :id')->execute([':a' => $amount, ':id' => $recipientId]);
+        }
+
+        $pdo->prepare(
+            'INSERT INTO wallet_transfers (sender_id, recipient_id, currency, amount, note) VALUES (:s, :r, :c, :a, :n)'
+        )->execute([
+            ':s' => $senderId,
+            ':r' => $recipientId,
+            ':c' => $currency,
+            ':a' => $amount,
+            ':n' => $note !== '' ? $note : null,
+        ]);
+        $transferId = (int) $pdo->lastInsertId();
+
+        $amtLabel  = $currency === 'coins' ? "{$amount} 🪙" : number_format($amount, 0, '.', ' ') . " so'm";
+        $msgText   = "💸 P2P O'tkazma: {$amtLabel}" . ($note !== '' ? " — {$note}" : '');
+        $payload   = json_encode([
+            'type'        => 'transfer',
+            'transfer_id' => $transferId,
+            'currency'    => $currency,
+            'amount'      => $amount,
+            'note'        => $note,
+        ], JSON_UNESCAPED_UNICODE);
+
+        $pdo->prepare(
+            "INSERT INTO messages (sender_id, receiver_id, content, message_type, game_data_json)
+             VALUES (:s, :r, :cnt, 'transfer', :gd)"
+        )->execute([
+            ':s'   => $senderId,
+            ':r'   => $recipientId,
+            ':cnt' => $msgText,
+            ':gd'  => $payload,
+        ]);
+        $msgId = (int) $pdo->lastInsertId();
+
+        $pdo->commit();
+        createNotification($pdo, $recipientId, $senderId, 'donate', null);
+    } catch (RuntimeException $re) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        jsonError($re->getMessage(), 422);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+
+    $balances = fetchUserBalances($pdo, $senderId);
+    $amtLabel = $currency === 'coins' ? "{$amount} tanga" : number_format($amount, 0, '.', ' ') . " so'm";
+    jsonResponse([
+        'success'            => true,
+        'transfer_id'        => $transferId,
+        'message_id'         => $msgId,
+        'recipient_id'       => $recipientId,
+        'recipient_username' => $recipientName,
+        'currency'           => $currency,
+        'amount'             => $amount,
+        'wallet_balance_uzs' => $balances['wallet_balance_uzs'],
+        'coins_balance'      => $balances['coins_balance'],
+        'message'            => "💸 @{$recipientName} ga {$amtLabel} yuborildi!",
+    ], 201);
 }

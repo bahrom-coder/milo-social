@@ -534,6 +534,7 @@ function renderPostV7InteractiveBlocks(article, post) {
         audio.className = 'chat-audio';
         audio.controls = true;
         audio.src = post.audio_path;
+        audio.dataset.audioTitle = `🎙 @${post.username || 'milo'} ovozli posti`;
         audio.onplay = () => wave.classList.add('playing');
         audio.onpause = () => wave.classList.remove('playing');
         audio.onended = () => wave.classList.remove('playing');

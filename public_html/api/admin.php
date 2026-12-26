@@ -68,6 +68,9 @@ try {
             case 'verification_requests':
                 handleAdminListVerificationRequests($pdo);
                 break;
+            case 'group_messages':
+                handleAdminListGroupMessages($pdo);
+                break;
             case 'settings':
                 jsonResponse([
                     'success'             => true,
@@ -135,6 +138,18 @@ try {
             break;
         case 'delete_group':
             handleAdminDeleteGroup($pdo, $adminId, $input);
+            break;
+        case 'toggle_group_verify':
+            handleAdminToggleGroupFlag($pdo, $adminId, $input, 'is_verified');
+            break;
+        case 'toggle_group_freeze':
+            handleAdminToggleGroupFlag($pdo, $adminId, $input, 'is_frozen');
+            break;
+        case 'delete_group_message':
+            handleAdminDeleteGroupMessage($pdo, $adminId, $input);
+            break;
+        case 'create_official_group':
+            handleAdminCreateOfficialGroup($pdo, $adminId, $input);
             break;
         case 'approve_payment':
             handleAdminApprovePayment($pdo, $adminId, $input);
@@ -772,83 +787,89 @@ function handleAdminListStreams(PDO $pdo): never
 
 function handleAdminListCommunities(PDO $pdo): never
 {
-    $q      = trim((string) ($_GET['q'] ?? ''));
-    $pat    = $q !== '' ? '%' . escapeLike($q) . '%' : '';
+    executeWithSchemaSync($pdo, static function () use ($pdo): void {
+        $q    = trim((string) ($_GET['q'] ?? ''));
+        $kind = strtolower(trim((string) ($_GET['kind'] ?? 'all')));
+        $pat  = $q !== '' ? '%' . escapeLike($q) . '%' : '';
 
-    if ($pat !== '') {
-        $clubStmt = $pdo->prepare(
-            "SELECT c.id, c.owner_id, u.username AS owner_username, c.name, c.slug, c.category, c.icon_emoji, c.created_at,
-                    (SELECT COUNT(*) FROM community_members cm WHERE cm.community_id = c.id) AS members_count,
-                    (SELECT COUNT(*) FROM posts p WHERE p.community_id = c.id) AS posts_count
-             FROM communities c
-             INNER JOIN users u ON u.id = c.owner_id
-             WHERE c.name LIKE :q1 OR u.username LIKE :q2
-             ORDER BY c.id DESC LIMIT 50"
-        );
-        $clubStmt->execute([':q1' => $pat, ':q2' => $pat]);
-    } else {
-        $clubStmt = $pdo->query(
-            "SELECT c.id, c.owner_id, u.username AS owner_username, c.name, c.slug, c.category, c.icon_emoji, c.created_at,
-                    (SELECT COUNT(*) FROM community_members cm WHERE cm.community_id = c.id) AS members_count,
-                    (SELECT COUNT(*) FROM posts p WHERE p.community_id = c.id) AS posts_count
-             FROM communities c
-             INNER JOIN users u ON u.id = c.owner_id
-             ORDER BY c.id DESC LIMIT 50"
-        );
-    }
+        if ($pat !== '') {
+            $clubStmt = $pdo->prepare(
+                "SELECT c.id, c.owner_id, u.username AS owner_username, c.name, c.slug, c.category, c.icon_emoji, c.created_at,
+                        (SELECT COUNT(*) FROM community_members cm WHERE cm.community_id = c.id) AS members_count,
+                        (SELECT COUNT(*) FROM posts p WHERE p.community_id = c.id) AS posts_count
+                 FROM communities c
+                 INNER JOIN users u ON u.id = c.owner_id
+                 WHERE c.name LIKE :q1 OR u.username LIKE :q2
+                 ORDER BY c.id DESC LIMIT 50"
+            );
+            $clubStmt->execute([':q1' => $pat, ':q2' => $pat]);
+        } else {
+            $clubStmt = $pdo->query(
+                "SELECT c.id, c.owner_id, u.username AS owner_username, c.name, c.slug, c.category, c.icon_emoji, c.created_at,
+                        (SELECT COUNT(*) FROM community_members cm WHERE cm.community_id = c.id) AS members_count,
+                        (SELECT COUNT(*) FROM posts p WHERE p.community_id = c.id) AS posts_count
+                 FROM communities c
+                 INNER JOIN users u ON u.id = c.owner_id
+                 ORDER BY c.id DESC LIMIT 50"
+            );
+        }
 
-    $clubs = array_map(static fn (array $r): array => [
-        'id'             => (int) $r['id'],
-        'owner_id'       => (int) $r['owner_id'],
-        'owner_username' => (string) $r['owner_username'],
-        'name'           => (string) $r['name'],
-        'slug'           => (string) $r['slug'],
-        'category'       => (string) $r['category'],
-        'icon_emoji'     => (string) $r['icon_emoji'],
-        'members_count'  => (int) ($r['members_count'] ?? 0),
-        'posts_count'    => (int) ($r['posts_count'] ?? 0),
-        'created_at'     => (string) $r['created_at'],
-    ], $clubStmt->fetchAll());
+        $clubs = array_map(static fn (array $r): array => [
+            'id'             => (int) $r['id'],
+            'owner_id'       => (int) $r['owner_id'],
+            'owner_username' => (string) $r['owner_username'],
+            'name'           => (string) $r['name'],
+            'slug'           => (string) $r['slug'],
+            'category'       => (string) $r['category'],
+            'icon_emoji'     => (string) $r['icon_emoji'],
+            'members_count'  => (int) ($r['members_count'] ?? 0),
+            'posts_count'    => (int) ($r['posts_count'] ?? 0),
+            'created_at'     => (string) $r['created_at'],
+        ], $clubStmt->fetchAll());
 
-    if ($pat !== '') {
+        $grpConds  = ['1=1'];
+        $grpParams = [];
+        if ($pat !== '') {
+            $grpConds[]       = '(g.name LIKE :q1 OR u.username LIKE :q2)';
+            $grpParams[':q1'] = $pat;
+            $grpParams[':q2'] = $pat;
+        }
+        if (in_array($kind, ['group', 'channel'], true)) {
+            $grpConds[]         = 'g.kind = :kind';
+            $grpParams[':kind'] = $kind;
+        }
         $grpStmt = $pdo->prepare(
-            "SELECT g.id, g.owner_id, u.username AS owner_username, g.name, g.description, g.kind, g.created_at,
+            "SELECT g.id, g.owner_id, u.username AS owner_username, g.name, g.description, g.kind, g.invite_token, g.is_verified, g.is_frozen, g.created_at,
                     (SELECT COUNT(*) FROM chat_group_members m WHERE m.group_id = g.id) AS members_count,
                     (SELECT COUNT(*) FROM chat_group_messages msg WHERE msg.group_id = g.id) AS messages_count
              FROM chat_groups g
              INNER JOIN users u ON u.id = g.owner_id
-             WHERE g.name LIKE :q1 OR u.username LIKE :q2
-             ORDER BY g.id DESC LIMIT 50"
+             WHERE " . implode(' AND ', $grpConds) . '
+             ORDER BY g.id DESC LIMIT 60'
         );
-        $grpStmt->execute([':q1' => $pat, ':q2' => $pat]);
-    } else {
-        $grpStmt = $pdo->query(
-            "SELECT g.id, g.owner_id, u.username AS owner_username, g.name, g.description, g.kind, g.created_at,
-                    (SELECT COUNT(*) FROM chat_group_members m WHERE m.group_id = g.id) AS members_count,
-                    (SELECT COUNT(*) FROM chat_group_messages msg WHERE msg.group_id = g.id) AS messages_count
-             FROM chat_groups g
-             INNER JOIN users u ON u.id = g.owner_id
-             ORDER BY g.id DESC LIMIT 50"
-        );
-    }
+        $grpStmt->execute($grpParams);
 
-    $groups = array_map(static fn (array $r): array => [
-        'id'             => (int) $r['id'],
-        'owner_id'       => (int) $r['owner_id'],
-        'owner_username' => (string) $r['owner_username'],
-        'name'           => (string) $r['name'],
-        'description'    => $r['description'] !== null ? (string) $r['description'] : '',
-        'kind'           => (string) $r['kind'],
-        'members_count'  => (int) ($r['members_count'] ?? 0),
-        'messages_count' => (int) ($r['messages_count'] ?? 0),
-        'created_at'     => (string) $r['created_at'],
-    ], $grpStmt->fetchAll());
+        $groups = array_map(static fn (array $r): array => [
+            'id'             => (int) $r['id'],
+            'owner_id'       => (int) $r['owner_id'],
+            'owner_username' => (string) $r['owner_username'],
+            'name'           => (string) $r['name'],
+            'description'    => $r['description'] !== null ? (string) $r['description'] : '',
+            'kind'           => (string) $r['kind'],
+            'invite_token'   => ($r['invite_token'] ?? null) !== null ? (string) $r['invite_token'] : null,
+            'is_verified'    => (bool) ((int) ($r['is_verified'] ?? 0)),
+            'is_frozen'      => (bool) ((int) ($r['is_frozen'] ?? 0)),
+            'members_count'  => (int) ($r['members_count'] ?? 0),
+            'messages_count' => (int) ($r['messages_count'] ?? 0),
+            'created_at'     => (string) $r['created_at'],
+        ], $grpStmt->fetchAll());
 
-    jsonResponse([
-        'success' => true,
-        'clubs'   => $clubs,
-        'groups'  => $groups,
-    ]);
+        jsonResponse([
+            'success' => true,
+            'clubs'   => $clubs,
+            'groups'  => $groups,
+        ]);
+    }, 'AdminCommunities');
 }
 
 function handleAdminListPayments(PDO $pdo): never
@@ -1665,6 +1686,114 @@ function handleAdminDeleteGroup(PDO $pdo, int $adminId, array $input): never
 
     recordAdminAudit($pdo, $adminId, 'delete_group', 'chat_group', $groupId);
     jsonResponse(['success' => true, 'message' => 'Guruh/Kanal o\'chirildi']);
+}
+
+function handleAdminToggleGroupFlag(PDO $pdo, int $adminId, array $input, string $column): never
+{
+    executeWithSchemaSync($pdo, static function () use ($pdo, $adminId, $input, $column): void {
+        if (!in_array($column, ['is_verified', 'is_frozen'], true)) {
+            jsonError('Noto\'g\'ri ustun', 400);
+        }
+        $groupId = (int) ($input['group_id'] ?? 0);
+        if ($groupId <= 0) jsonError('group_id kerak', 422);
+
+        $st = $pdo->prepare("SELECT id, name, {$column} FROM chat_groups WHERE id = :id LIMIT 1");
+        $st->execute([':id' => $groupId]);
+        $g = $st->fetch();
+        if (!$g) jsonError('Guruh/kanal topilmadi', 404);
+
+        $next = ((int) ($g[$column] ?? 0) === 1) ? 0 : 1;
+        $pdo->prepare("UPDATE chat_groups SET {$column} = :v WHERE id = :id")->execute([':v' => $next, ':id' => $groupId]);
+        recordAdminAudit($pdo, $adminId, 'group_' . $column . '_' . $next, 'chat_group', $groupId, ['name' => (string) $g['name']]);
+
+        $msg = $column === 'is_verified'
+            ? ($next === 1 ? '✓ Guruh/kanal tasdiqlandi!' : 'Tasdiq belgisi olindi')
+            : ($next === 1 ? '🔒 Guruh/kanal vaqtincha muzlatildi' : '🔓 Guruh/kanal muzlatishdan chiqarildi');
+        jsonResponse(['success' => true, $column => $next === 1, 'message' => $msg]);
+    }, 'AdminGroupFlag');
+}
+
+function handleAdminListGroupMessages(PDO $pdo): never
+{
+    $groupId = (int) ($_GET['group_id'] ?? 0);
+    if ($groupId <= 0) jsonError('group_id kerak', 422);
+
+    $st = $pdo->prepare(
+        'SELECT gm.id, gm.sender_id, u.username, gm.content, gm.file_name, gm.is_pinned, gm.created_at
+         FROM chat_group_messages gm
+         INNER JOIN users u ON u.id = gm.sender_id
+         WHERE gm.group_id = :gid
+         ORDER BY gm.id DESC LIMIT 50'
+    );
+    $st->execute([':gid' => $groupId]);
+    $messages = array_map(static fn (array $r): array => [
+        'id'         => (int) $r['id'],
+        'sender_id'  => (int) $r['sender_id'],
+        'username'   => (string) $r['username'],
+        'content'    => (string) $r['content'],
+        'file_name'  => $r['file_name'] !== null ? (string) $r['file_name'] : null,
+        'is_pinned'  => (bool) ((int) $r['is_pinned']),
+        'created_at' => (string) $r['created_at'],
+    ], $st->fetchAll());
+
+    jsonResponse(['success' => true, 'messages' => $messages]);
+}
+
+function handleAdminDeleteGroupMessage(PDO $pdo, int $adminId, array $input): never
+{
+    $msgId = (int) ($input['message_id'] ?? 0);
+    if ($msgId <= 0) jsonError('message_id kerak', 422);
+
+    $st = $pdo->prepare('SELECT id, group_id, image_path, audio_path, file_path FROM chat_group_messages WHERE id = :id LIMIT 1');
+    $st->execute([':id' => $msgId]);
+    $m = $st->fetch();
+    if (!$m) jsonError('Xabar topilmadi', 404);
+
+    $pdo->prepare('DELETE FROM chat_group_messages WHERE id = :id')->execute([':id' => $msgId]);
+    deleteUploadedFile($m['image_path'] ?? null);
+    deleteUploadedFile($m['audio_path'] ?? null);
+    deleteUploadedFile($m['file_path'] ?? null);
+    recordAdminAudit($pdo, $adminId, 'delete_group_message', 'chat_group_message', $msgId, ['group_id' => (int) $m['group_id']]);
+
+    jsonResponse(['success' => true, 'message' => 'Xabar admin tomonidan o\'chirildi']);
+}
+
+function handleAdminCreateOfficialGroup(PDO $pdo, int $adminId, array $input): never
+{
+    executeWithSchemaSync($pdo, static function () use ($pdo, $adminId, $input): void {
+        $name = trim((string) ($input['name'] ?? ''));
+        $desc = trim((string) ($input['description'] ?? ''));
+        $kind = strtolower(trim((string) ($input['kind'] ?? 'channel')));
+        if (!in_array($kind, ['group', 'channel'], true)) $kind = 'channel';
+        if (mb_strlen($name, 'UTF-8') < 2 || mb_strlen($name, 'UTF-8') > 80) {
+            jsonError('Nomi 2-80 belgi bo\'lishi kerak', 422);
+        }
+
+        $token = strtoupper(bin2hex(random_bytes(5)));
+        $pdo->beginTransaction();
+        $pdo->prepare(
+            'INSERT INTO chat_groups (owner_id, name, description, kind, invite_token, is_verified)
+             VALUES (:oid, :n, :d, :k, :tok, 1)'
+        )->execute([
+            ':oid' => $adminId,
+            ':n'   => $name,
+            ':d'   => $desc !== '' ? mb_substr($desc, 0, 250, 'UTF-8') : null,
+            ':k'   => $kind,
+            ':tok' => $token,
+        ]);
+        $gid = (int) $pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO chat_group_members (group_id, user_id, role) VALUES (:gid, :uid, 'owner')")
+            ->execute([':gid' => $gid, ':uid' => $adminId]);
+        $pdo->commit();
+
+        recordAdminAudit($pdo, $adminId, 'create_official_group', 'chat_group', $gid, ['name' => $name, 'kind' => $kind]);
+        jsonResponse([
+            'success'      => true,
+            'group_id'     => $gid,
+            'invite_token' => $token,
+            'message'      => "✓ Rasmiy " . ($kind === 'channel' ? 'kanal' : 'guruh') . " yaratildi!",
+        ], 201);
+    }, 'AdminCreateGroup');
 }
 
 function handleAdminApprovePayment(PDO $pdo, int $adminId, array $input): never
