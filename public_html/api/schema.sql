@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS `users` (
     `last_seen_at` DATETIME NULL DEFAULT NULL,
     `typing_to_user_id` INT UNSIGNED NULL DEFAULT NULL,
     `typing_until` DATETIME NULL DEFAULT NULL,
+    `referred_by_id` INT UNSIGNED NULL DEFAULT NULL,
+    `verification_status` ENUM('none', 'pending', 'verified', 'rejected') NOT NULL DEFAULT 'none',
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_users_username` (`username`),
@@ -99,6 +101,8 @@ CREATE TABLE IF NOT EXISTS `posts` (
     `quiz_options_json` TEXT NULL DEFAULT NULL,
     `quiz_answer_idx` TINYINT UNSIGNED NULL DEFAULT NULL,
     `quiz_reward_coins` INT UNSIGNED NOT NULL DEFAULT 0,
+    `remix_of_id` INT UNSIGNED NULL DEFAULT NULL,
+    `remix_mode` ENUM('none', 'duet', 'stitch') NOT NULL DEFAULT 'none',
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (`id`),
@@ -230,6 +234,7 @@ CREATE TABLE IF NOT EXISTS `bookmarks` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
     `user_id` INT UNSIGNED NOT NULL,
     `post_id` INT UNSIGNED NOT NULL,
+    `collection_name` VARCHAR(60) NULL DEFAULT NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_bookmarks_user_post` (`user_id`, `post_id`),
@@ -283,6 +288,10 @@ CREATE TABLE IF NOT EXISTS `messages` (
     `updated_at` DATETIME NULL DEFAULT NULL,
     `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
     `expires_at` DATETIME NULL DEFAULT NULL,
+    `message_type` ENUM('normal', 'view_once', 'game') NOT NULL DEFAULT 'normal',
+    `is_view_once` TINYINT(1) NOT NULL DEFAULT 0,
+    `viewed_at` DATETIME NULL DEFAULT NULL,
+    `game_data_json` TEXT NULL DEFAULT NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_messages_pair` (`sender_id`, `receiver_id`, `id`),
@@ -400,6 +409,9 @@ CREATE TABLE IF NOT EXISTS `live_streams` (
     `goal_title` VARCHAR(120) NULL DEFAULT NULL,
     `goal_target_uzs` INT UNSIGNED NOT NULL DEFAULT 0,
     `goal_current_uzs` INT UNSIGNED NOT NULL DEFAULT 0,
+    `screen_sharing` TINYINT(1) NOT NULL DEFAULT 0,
+    `vod_post_id` INT UNSIGNED NULL DEFAULT NULL,
+    `vod_video_path` VARCHAR(255) NULL DEFAULT NULL,
     `status` ENUM('live', 'ended') NOT NULL DEFAULT 'live',
     `viewers_count` INT UNSIGNED NOT NULL DEFAULT 0,
     `started_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1141,4 +1153,201 @@ CREATE TABLE IF NOT EXISTS `story_reactions` (
     UNIQUE KEY `uq_story_react_user` (`story_id`, `user_id`),
     KEY `idx_sr_story` (`story_id`),
     CONSTRAINT `fk_sr_story` FOREIGN KEY (`story_id`) REFERENCES `stories` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 26. Jonli efir moderatorlari va cheklovlari
+CREATE TABLE IF NOT EXISTS `live_stream_moderators` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `stream_id` INT UNSIGNED NOT NULL,
+    `user_id` INT UNSIGNED NOT NULL,
+    `assigned_by` INT UNSIGNED NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_lsm_stream_user` (`stream_id`, `user_id`),
+    CONSTRAINT `fk_lsm_stream` FOREIGN KEY (`stream_id`) REFERENCES `live_streams` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_lsm_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `live_stream_bans` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `stream_id` INT UNSIGNED NOT NULL,
+    `user_id` INT UNSIGNED NOT NULL,
+    `banned_by` INT UNSIGNED NOT NULL,
+    `kind` ENUM('mute', 'kick') NOT NULL DEFAULT 'mute',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_lsb_stream_user` (`stream_id`, `user_id`),
+    CONSTRAINT `fk_lsb_stream` FOREIGN KEY (`stream_id`) REFERENCES `live_streams` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_lsb_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 27. Milo Market (E'lonlar, Raqamli mahsulotlar & Escrow bitimlar)
+CREATE TABLE IF NOT EXISTS `market_items` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `seller_id` INT UNSIGNED NOT NULL,
+    `title` VARCHAR(140) NOT NULL,
+    `description` TEXT NOT NULL,
+    `category` VARCHAR(60) NOT NULL DEFAULT 'Umumiy',
+    `item_type` ENUM('physical', 'digital', 'service') NOT NULL DEFAULT 'physical',
+    `price_uzs` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    `price_coins` INT UNSIGNED NOT NULL DEFAULT 0,
+    `image_path` VARCHAR(255) NULL DEFAULT NULL,
+    `digital_file_path` VARCHAR(255) NULL DEFAULT NULL,
+    `digital_file_name` VARCHAR(160) NULL DEFAULT NULL,
+    `stock_count` INT UNSIGNED NOT NULL DEFAULT 1,
+    `sales_count` INT UNSIGNED NOT NULL DEFAULT 0,
+    `status` ENUM('active', 'sold', 'archived') NOT NULL DEFAULT 'active',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_mi_status` (`status`, `id`),
+    KEY `idx_mi_seller` (`seller_id`),
+    CONSTRAINT `fk_mi_seller` FOREIGN KEY (`seller_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `market_orders` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `item_id` INT UNSIGNED NOT NULL,
+    `buyer_id` INT UNSIGNED NOT NULL,
+    `seller_id` INT UNSIGNED NOT NULL,
+    `currency` ENUM('uzs', 'coins') NOT NULL DEFAULT 'uzs',
+    `amount` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    `promo_code` VARCHAR(32) NULL DEFAULT NULL,
+    `discount_amount` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    `status` ENUM('escrow', 'delivered', 'completed', 'cancelled') NOT NULL DEFAULT 'escrow',
+    `buyer_note` VARCHAR(240) NULL DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME NULL DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_mo_buyer` (`buyer_id`, `id`),
+    KEY `idx_mo_seller` (`seller_id`, `id`),
+    CONSTRAINT `fk_mo_item` FOREIGN KEY (`item_id`) REFERENCES `market_items` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_mo_buyer` FOREIGN KEY (`buyer_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_mo_seller` FOREIGN KEY (`seller_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 28. Milo Events (Tadbirlar & QR Chiptalar)
+CREATE TABLE IF NOT EXISTS `events` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `organizer_id` INT UNSIGNED NOT NULL,
+    `title` VARCHAR(140) NOT NULL,
+    `description` TEXT NOT NULL,
+    `event_type` ENUM('offline', 'online') NOT NULL DEFAULT 'offline',
+    `location_text` VARCHAR(200) NOT NULL DEFAULT '',
+    `starts_at` DATETIME NOT NULL,
+    `capacity` INT UNSIGNED NOT NULL DEFAULT 0,
+    `price_uzs` INT UNSIGNED NOT NULL DEFAULT 0,
+    `price_coins` INT UNSIGNED NOT NULL DEFAULT 0,
+    `cover_path` VARCHAR(255) NULL DEFAULT NULL,
+    `status` ENUM('upcoming', 'live', 'ended', 'cancelled') NOT NULL DEFAULT 'upcoming',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_events_starts` (`status`, `starts_at`),
+    KEY `idx_events_org` (`organizer_id`),
+    CONSTRAINT `fk_events_org` FOREIGN KEY (`organizer_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `event_tickets` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `event_id` INT UNSIGNED NOT NULL,
+    `user_id` INT UNSIGNED NOT NULL,
+    `ticket_code` VARCHAR(40) NOT NULL,
+    `rsvp_status` ENUM('going', 'interested', 'checked_in') NOT NULL DEFAULT 'going',
+    `currency` ENUM('free', 'uzs', 'coins') NOT NULL DEFAULT 'free',
+    `paid_amount` INT UNSIGNED NOT NULL DEFAULT 0,
+    `checked_in_at` DATETIME NULL DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_et_event_user` (`event_id`, `user_id`),
+    UNIQUE KEY `uq_et_code` (`ticket_code`),
+    CONSTRAINT `fk_et_event` FOREIGN KEY (`event_id`) REFERENCES `events` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_et_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 29. Milo Jobs (Vakansiyalar & Frilans buyurtmalar)
+CREATE TABLE IF NOT EXISTS `job_listings` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `author_id` INT UNSIGNED NOT NULL,
+    `club_id` INT UNSIGNED NULL DEFAULT NULL,
+    `listing_type` ENUM('vacancy', 'freelance') NOT NULL DEFAULT 'vacancy',
+    `title` VARCHAR(140) NOT NULL,
+    `company_name` VARCHAR(100) NOT NULL DEFAULT '',
+    `description` TEXT NOT NULL,
+    `budget_text` VARCHAR(100) NOT NULL DEFAULT '',
+    `location_text` VARCHAR(120) NOT NULL DEFAULT '',
+    `remote_allowed` TINYINT(1) NOT NULL DEFAULT 1,
+    `status` ENUM('open', 'closed') NOT NULL DEFAULT 'open',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_jobs_status` (`status`, `id`),
+    KEY `idx_jobs_author` (`author_id`),
+    CONSTRAINT `fk_jobs_author` FOREIGN KEY (`author_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `job_applications` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `job_id` INT UNSIGNED NOT NULL,
+    `applicant_id` INT UNSIGNED NOT NULL,
+    `cover_note` VARCHAR(600) NOT NULL DEFAULT '',
+    `portfolio_url` VARCHAR(300) NULL DEFAULT NULL,
+    `cv_path` VARCHAR(255) NULL DEFAULT NULL,
+    `cv_name` VARCHAR(160) NULL DEFAULT NULL,
+    `status` ENUM('pending', 'shortlisted', 'rejected') NOT NULL DEFAULT 'pending',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_ja_job_user` (`job_id`, `applicant_id`),
+    CONSTRAINT `fk_ja_job` FOREIGN KEY (`job_id`) REFERENCES `job_listings` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_ja_user` FOREIGN KEY (`applicant_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 30. Sotuvchi va Tadbir chegirma kuponlari (Promo-kodlar)
+CREATE TABLE IF NOT EXISTS `discount_coupons` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `creator_id` INT UNSIGNED NOT NULL,
+    `code` VARCHAR(32) NOT NULL,
+    `target_type` ENUM('all', 'market', 'event') NOT NULL DEFAULT 'all',
+    `discount_percent` TINYINT UNSIGNED NOT NULL DEFAULT 10,
+    `max_uses` INT UNSIGNED NOT NULL DEFAULT 0,
+    `used_count` INT UNSIGNED NOT NULL DEFAULT 0,
+    `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+    `expires_at` DATETIME NULL DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_dc_code` (`code`),
+    KEY `idx_dc_creator` (`creator_id`),
+    CONSTRAINT `fk_dc_creator` FOREIGN KEY (`creator_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 32. Milo Market xaridor sharhlari (1-5 yulduz)
+CREATE TABLE IF NOT EXISTS `market_reviews` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `item_id` INT UNSIGNED NOT NULL,
+    `order_id` INT UNSIGNED NOT NULL,
+    `reviewer_id` INT UNSIGNED NOT NULL,
+    `rating` TINYINT UNSIGNED NOT NULL,
+    `comment` VARCHAR(500) NOT NULL DEFAULT '',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_mr_order` (`order_id`),
+    KEY `idx_mr_item` (`item_id`, `id`),
+    CONSTRAINT `fk_mr_item` FOREIGN KEY (`item_id`) REFERENCES `market_items` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_mr_order` FOREIGN KEY (`order_id`) REFERENCES `market_orders` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_mr_reviewer` FOREIGN KEY (`reviewer_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 33. Verifikatsiya ("Ko'k belgi") arizalari
+CREATE TABLE IF NOT EXISTS `verification_requests` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id` INT UNSIGNED NOT NULL,
+    `full_name` VARCHAR(120) NOT NULL,
+    `category` VARCHAR(60) NOT NULL DEFAULT 'Creator',
+    `reason` VARCHAR(500) NOT NULL,
+    `social_link` VARCHAR(255) NULL DEFAULT NULL,
+    `status` ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+    `admin_note` VARCHAR(255) NULL DEFAULT NULL,
+    `reviewed_at` DATETIME NULL DEFAULT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_vr_user` (`user_id`),
+    KEY `idx_vr_status` (`status`, `id`),
+    CONSTRAINT `fk_vr_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

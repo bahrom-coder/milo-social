@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -21,6 +22,7 @@ import androidx.viewpager2.widget.ViewPager2
 import coil.load
 import coil.transform.CircleCropTransformation
 import kotlinx.coroutines.launch
+import uz.socialmvp.app.MiloApplication
 import uz.socialmvp.app.R
 import uz.socialmvp.app.data.local.TokenManager
 import uz.socialmvp.app.data.model.BookmarkRequest
@@ -30,11 +32,14 @@ import uz.socialmvp.app.data.model.Post
 import uz.socialmvp.app.data.remote.RetrofitClient
 import uz.socialmvp.app.databinding.ActivityReelsBinding
 import uz.socialmvp.app.databinding.ItemReelBinding
+import uz.socialmvp.app.ui.common.SheetAction
 import uz.socialmvp.app.ui.common.bounceTap
 import uz.socialmvp.app.ui.common.showGiftCelebration
+import uz.socialmvp.app.ui.common.showModernBottomSheet
 import uz.socialmvp.app.ui.detail.PostDetailActivity
 import uz.socialmvp.app.ui.profile.ProfileActivity
 import uz.socialmvp.app.ui.shop.ShopStyleHelper
+import uz.socialmvp.app.util.UploadHelper
 
 class ReelsActivity : AppCompatActivity() {
 
@@ -52,6 +57,15 @@ class ReelsActivity : AppCompatActivity() {
 
     private var exoPlayer: ExoPlayer? = null
     private var activeHolder: ReelsAdapter.Holder? = null
+    private var pendingRemixPost: Post? = null
+    private var pendingRemixMode: String = "duet"
+
+    private val reelRemixPicker =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+            val src = pendingRemixPost ?: return@registerForActivityResult
+            pendingRemixPost = null
+            if (uri != null) promptAndUploadReelRemix(src, pendingRemixMode, uri)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +101,7 @@ class ReelsActivity : AppCompatActivity() {
                 )
             },
             onBookmark = { post -> toggleBookmark(post.id) },
+            onRemix = { post -> showReelRemixSheet(post) },
             onDonate = { post -> quickDonateReel(post) },
             onAuthor = { post ->
                 startActivity(
@@ -224,6 +239,65 @@ class ReelsActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showReelRemixSheet(post: Post) {
+        showModernBottomSheet(
+            title = "🎬 @${post.username} bilan Duet / Stitch",
+            subtitle = "O'z videongizni tanlab javob Reel yarating",
+            actions = listOf(
+                SheetAction("🎬", "Duet video", "Yonma-yon javob video") {
+                    pendingRemixPost = post
+                    pendingRemixMode = "duet"
+                    (application as? MiloApplication)?.suppressNextLockOnce()
+                    reelRemixPicker.launch("video/*")
+                },
+                SheetAction("✂️", "Stitch video", "Videoning davomini olish") {
+                    pendingRemixPost = post
+                    pendingRemixMode = "stitch"
+                    (application as? MiloApplication)?.suppressNextLockOnce()
+                    reelRemixPicker.launch("video/*")
+                }
+            )
+        )
+    }
+
+    private fun promptAndUploadReelRemix(src: Post, mode: String, uri: Uri) {
+        val et = android.widget.EditText(this).apply {
+            hint = "Izoh (ixtiyoriy)"
+            setText(if (mode == "stitch") "✂️ @${src.username} bilan Stitch" else "🎬 @${src.username} bilan Duet")
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (mode == "stitch") "✂️ Stitch yuklash" else "🎬 Duet yuklash")
+            .setView(et)
+            .setPositiveButton("Joylashtirish") { _, _ ->
+                val caption = et.text.toString().trim()
+                val temp = UploadHelper.copyUriToCacheFile(this, uri, "reel_rx", 40L * 1024L * 1024L)
+                if (temp == null) {
+                    Toast.makeText(this, "Video 40 MB dan oshmasligi kerak", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val api = RetrofitClient.getApiService(tokenManager)
+                lifecycleScope.launch {
+                    try {
+                        api.createPost(
+                            content = UploadHelper.textPart(caption),
+                            status = UploadHelper.textPart("published"),
+                            remixOfId = UploadHelper.textPart(src.id.toString()),
+                            remixMode = UploadHelper.textPart(mode),
+                            video = UploadHelper.filePart("video", temp.first, temp.second)
+                        )
+                        Toast.makeText(this@ReelsActivity, "🎬 Remix Reel joylandi!", Toast.LENGTH_SHORT).show()
+                        loadReels(reset = true)
+                    } catch (e: Exception) {
+                        Toast.makeText(this@ReelsActivity, RetrofitClient.parseError(e), Toast.LENGTH_LONG).show()
+                    } finally {
+                        temp.first.delete()
+                    }
+                }
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
     override fun onResume() {
         super.onResume()
         if (reels.isNotEmpty()) {
@@ -251,6 +325,7 @@ class ReelsActivity : AppCompatActivity() {
         private val onLike: (Post, Boolean) -> Unit,
         private val onComment: (Post) -> Unit,
         private val onBookmark: (Post) -> Unit,
+        private val onRemix: (Post) -> Unit,
         private val onDonate: (Post) -> Unit,
         private val onAuthor: (Post) -> Unit
     ) : RecyclerView.Adapter<ReelsAdapter.Holder>() {
@@ -284,8 +359,13 @@ class ReelsActivity : AppCompatActivity() {
             val b = holder.binding
             val shopBadge = ShopStyleHelper.badgeEmoji(post.equippedBadge)
             b.tvReelUsername.text = if (shopBadge.isNotEmpty()) "@${post.username} $shopBadge" else "@${post.username}"
-            b.tvReelCaption.text = post.content.ifBlank { "🎬 Video Reel" }
-            b.tvReelCaption.visibility = if (post.content.isBlank()) View.GONE else View.VISIBLE
+            val rxLabel = post.remixOf?.let { rx ->
+                val m = if (post.remixMode == "stitch") "✂️ Stitch" else "🎬 Duet"
+                "$m → @${rx.username}\n"
+            }.orEmpty()
+            val fullCaption = rxLabel + post.content
+            b.tvReelCaption.text = fullCaption.ifBlank { "🎬 Video Reel" }
+            b.tvReelCaption.visibility = if (fullCaption.isBlank()) View.GONE else View.VISIBLE
 
             if (!post.authorAvatar.isNullOrBlank()) {
                 b.ivReelAvatar.load(RetrofitClient.resolveUrl(post.authorAvatar)) {
@@ -309,6 +389,10 @@ class ReelsActivity : AppCompatActivity() {
             b.btnReelBookmark.setOnClickListener {
                 it.bounceTap()
                 onBookmark(post)
+            }
+            b.btnReelRemix.setOnClickListener {
+                it.bounceTap()
+                onRemix(post)
             }
             b.btnReelDonate.setOnClickListener {
                 it.bounceTap()

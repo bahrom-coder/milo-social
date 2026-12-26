@@ -65,6 +65,9 @@ try {
             case 'payouts':
                 handleAdminListPayouts($pdo);
                 break;
+            case 'verification_requests':
+                handleAdminListVerificationRequests($pdo);
+                break;
             case 'settings':
                 jsonResponse([
                     'success'             => true,
@@ -165,6 +168,9 @@ try {
             break;
         case 'process_payout':
             handleAdminProcessPayout($pdo, $adminId, $input);
+            break;
+        case 'review_verification':
+            handleAdminReviewVerification($pdo, $adminId, $input);
             break;
         case 'sync_schema':
             require_once __DIR__ . '/schema_sync.php';
@@ -1415,7 +1421,9 @@ function handleToggleVerify(PDO $pdo, int $adminId, array $input): never
     }
 
     $next = (int) $user['email_verified'] === 1 ? 0 : 1;
-    $pdo->prepare('UPDATE users SET email_verified = :v WHERE id = :id')->execute([':v' => $next, ':id' => $targetId]);
+    $vStatus = $next === 1 ? 'verified' : 'none';
+    $pdo->prepare('UPDATE users SET email_verified = :v, verification_status = :vs WHERE id = :id')
+        ->execute([':v' => $next, ':vs' => $vStatus, ':id' => $targetId]);
     recordAdminAudit($pdo, $adminId, $next === 1 ? 'verify_user' : 'unverify_user', 'user', $targetId, [
         'username' => (string) $user['username'],
     ]);
@@ -2253,4 +2261,120 @@ function handleAdminProcessPayout(PDO $pdo, int $adminId, array $input): never
             ? 'To\'lov tasdiqlandi!'
             : 'So\'rov rad etildi va mablag\' foydalanuvchi hamyoniga qaytarildi.',
     ]);
+}
+
+function handleAdminListVerificationRequests(PDO $pdo): never
+{
+    executeWithSchemaSync($pdo, static function () use ($pdo): void {
+        $status = strtolower(trim((string) ($_GET['status'] ?? 'pending')));
+        $where  = in_array($status, ['pending', 'approved', 'rejected'], true) ? 'WHERE vr.status = :st' : '';
+        $st     = $pdo->prepare(
+            "SELECT vr.id, vr.user_id, vr.full_name, vr.category, vr.reason, vr.social_link,
+                    vr.status, vr.admin_note, vr.reviewed_at, vr.created_at,
+                    u.username, u.avatar_path, u.email_verified, u.karma_points,
+                    (SELECT COUNT(*) FROM follows f WHERE f.following_id = u.id) AS followers_count
+             FROM verification_requests vr
+             INNER JOIN users u ON u.id = vr.user_id
+             {$where}
+             ORDER BY FIELD(vr.status, 'pending', 'approved', 'rejected'), vr.id DESC
+             LIMIT 60"
+        );
+        if ($where !== '') {
+            $st->execute([':st' => $status]);
+        } else {
+            $st->execute();
+        }
+
+        $cntSt = $pdo->query("SELECT COUNT(*) FROM verification_requests WHERE status = 'pending'");
+        $pendingCount = (int) $cntSt->fetchColumn();
+
+        $requests = array_map(static fn (array $r): array => [
+            'id'              => (int) $r['id'],
+            'user_id'         => (int) $r['user_id'],
+            'username'        => (string) $r['username'],
+            'avatar_path'     => $r['avatar_path'] !== null ? (string) $r['avatar_path'] : null,
+            'full_name'       => (string) $r['full_name'],
+            'category'        => (string) $r['category'],
+            'reason'          => (string) $r['reason'],
+            'social_link'     => $r['social_link'] !== null ? (string) $r['social_link'] : null,
+            'status'          => (string) $r['status'],
+            'admin_note'      => $r['admin_note'] !== null ? (string) $r['admin_note'] : null,
+            'followers_count' => (int) $r['followers_count'],
+            'karma_points'    => (int) $r['karma_points'],
+            'email_verified'  => (bool) ((int) $r['email_verified']),
+            'reviewed_at'     => $r['reviewed_at'],
+            'created_at'      => (string) $r['created_at'],
+        ], $st->fetchAll());
+
+        jsonResponse([
+            'success'       => true,
+            'pending_count' => $pendingCount,
+            'requests'      => $requests,
+        ]);
+    }, 'AdminVerificationList');
+}
+
+function handleAdminReviewVerification(PDO $pdo, int $adminId, array $input): never
+{
+    executeWithSchemaSync($pdo, static function () use ($pdo, $adminId, $input): void {
+        $requestId = (int) ($input['request_id'] ?? 0);
+        $decision  = strtolower(trim((string) ($input['decision'] ?? '')));
+        $note      = mb_substr(trim((string) ($input['admin_note'] ?? '')), 0, 255, 'UTF-8');
+
+        if ($requestId <= 0 || !in_array($decision, ['approve', 'reject'], true)) {
+            jsonError('request_id va decision (approve/reject) kerak', 422);
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $st = $pdo->prepare('SELECT * FROM verification_requests WHERE id = :id LIMIT 1 FOR UPDATE');
+            $st->execute([':id' => $requestId]);
+            $req = $st->fetch();
+            if (!$req) {
+                throw new RuntimeException('Ariza topilmadi');
+            }
+            if ($req['status'] !== 'pending') {
+                throw new RuntimeException('Bu ariza allaqachon ko\'rib chiqilgan');
+            }
+
+            $newReqStatus  = $decision === 'approve' ? 'approved' : 'rejected';
+            $newUserStatus = $decision === 'approve' ? 'verified' : 'rejected';
+            $targetUid     = (int) $req['user_id'];
+
+            $pdo->prepare(
+                'UPDATE verification_requests SET status = :st, admin_note = :note, reviewed_at = NOW() WHERE id = :id'
+            )->execute([
+                ':st'   => $newReqStatus,
+                ':note' => $note !== '' ? $note : null,
+                ':id'   => $requestId,
+            ]);
+
+            if ($decision === 'approve') {
+                $pdo->prepare("UPDATE users SET email_verified = 1, verification_status = 'verified' WHERE id = :uid")
+                    ->execute([':uid' => $targetUid]);
+            } else {
+                $pdo->prepare("UPDATE users SET verification_status = 'rejected' WHERE id = :uid")
+                    ->execute([':uid' => $targetUid]);
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            jsonError($e->getMessage(), 422);
+        }
+
+        createNotification($pdo, (int) $req['user_id'], $adminId, 'system', null);
+        recordAdminAudit($pdo, $adminId, 'verification_' . $newReqStatus, 'verification_request', $requestId, [
+            'user_id' => (int) $req['user_id'],
+            'note'    => $note,
+        ]);
+
+        jsonResponse([
+            'success' => true,
+            'status'  => $newReqStatus,
+            'message' => $decision === 'approve'
+                ? 'Foydalanuvchiga "Ko\'k belgi ✓" berildi!'
+                : 'Verifikatsiya arizasi rad etildi.',
+        ]);
+    }, 'AdminReviewVerification');
 }

@@ -26,6 +26,8 @@ data class User(
     @SerializedName("role") val role: String = "user",
     @SerializedName("email_verified") val emailVerified: Boolean = false,
     @SerializedName("phone_verified") val phoneVerified: Boolean = false,
+    @SerializedName("verification_status") val verificationStatus: String = "none",
+    @SerializedName("is_verified") val isVerified: Boolean = false,
     @SerializedName("two_factor_enabled") val twoFactorEnabled: Boolean = false,
     @SerializedName("is_private") val isPrivate: Boolean = false,
     @SerializedName("pinned_post_id") val pinnedPostId: Int? = null,
@@ -43,7 +45,8 @@ data class User(
 data class RegisterRequest(
     @SerializedName("username") val username: String,
     @SerializedName("email") val email: String,
-    @SerializedName("password") val password: String
+    @SerializedName("password") val password: String,
+    @SerializedName("referral_code") val referralCode: String? = null
 )
 
 data class LoginRequest(
@@ -108,7 +111,8 @@ data class RegisterPhoneRequest(
     @SerializedName("username") val username: String,
     @SerializedName("phone") val phone: String,
     @SerializedName("sms_code") val smsCode: String,
-    @SerializedName("password") val password: String
+    @SerializedName("password") val password: String,
+    @SerializedName("referral_code") val referralCode: String? = null
 )
 
 data class LoginSmsRequest(
@@ -256,7 +260,10 @@ data class Post(
     @SerializedName("quiz") val quiz: PostQuizDto? = null,
     @SerializedName("equipped_frame") val equippedFrame: String? = null,
     @SerializedName("equipped_badge") val equippedBadge: String? = null,
-    @SerializedName("is_owner") val isOwner: Boolean = false
+    @SerializedName("is_owner") val isOwner: Boolean = false,
+    @SerializedName("remix_of_id") val remixOfId: Int? = null,
+    @SerializedName("remix_mode") val remixMode: String? = null,
+    @SerializedName("remix_of") val remixOf: RemixSourceDto? = null
 )
 
 data class PostQuizDto(
@@ -311,14 +318,24 @@ data class DeletePostResponse(
     @SerializedName("post_id") val postId: Int
 )
 
+data class BookmarkCollectionDto(
+    @SerializedName("name") val name: String = "Umumiy",
+    @SerializedName("count") val count: Int = 0
+)
+
 data class BookmarkRequest(
-    @SerializedName("post_id") val postId: Int
+    @SerializedName("post_id") val postId: Int,
+    @SerializedName("action") val action: String? = null,
+    @SerializedName("collection_name") val collectionName: String? = null
 )
 
 data class BookmarkResponse(
     @SerializedName("success") val success: Boolean,
     @SerializedName("post_id") val postId: Int,
-    @SerializedName("bookmarked") val bookmarked: Boolean
+    @SerializedName("bookmarked") val bookmarked: Boolean,
+    @SerializedName("collection_name") val collectionName: String? = null,
+    @SerializedName("collections") val collections: List<BookmarkCollectionDto> = emptyList(),
+    @SerializedName("message") val message: String? = null
 )
 
 data class LikeRequest(
@@ -410,6 +427,7 @@ data class ProfileResponse(
     @SerializedName("user") val user: User,
     @SerializedName("stats") val stats: ProfileStats,
     @SerializedName("posts") val posts: List<Post> = emptyList(),
+    @SerializedName("bookmark_collections") val bookmarkCollections: List<BookmarkCollectionDto> = emptyList(),
     @SerializedName("pagination") val pagination: Pagination? = null
 )
 
@@ -537,6 +555,10 @@ data class DirectMessage(
     @SerializedName("sticker") val sticker: StickerDto? = null,
     @SerializedName("expires_at") val expiresAt: String? = null,
     @SerializedName("reactions") val reactions: List<String> = emptyList(),
+    @SerializedName("message_type") val messageType: String = "normal",
+    @SerializedName("is_view_once") val isViewOnce: Boolean = false,
+    @SerializedName("is_viewed") val isViewed: Boolean = false,
+    @SerializedName("game_data") val gameData: ChatGameDataDto? = null,
     @SerializedName("is_read") val isRead: Boolean = false,
     @SerializedName("is_deleted") val isDeleted: Boolean = false,
     @SerializedName("updated_at") val updatedAt: String? = null,
@@ -684,9 +706,13 @@ data class LiveStreamInfo(
     @SerializedName("goal_percent") val goalPercent: Int = 0,
     @SerializedName("goal_reached") val goalReached: Boolean = false,
     @SerializedName("status") val status: String = "live",
+    @SerializedName("screen_sharing") val screenSharing: Boolean = false,
+    @SerializedName("vod_post_id") val vodPostId: Int? = null,
+    @SerializedName("vod_video_path") val vodVideoPath: String? = null,
     @SerializedName("viewers_count") val viewersCount: Int = 0,
     @SerializedName("is_host") val isHost: Boolean = false,
-    @SerializedName("is_challenger") val isChallenger: Boolean = false
+    @SerializedName("is_challenger") val isChallenger: Boolean = false,
+    @SerializedName("is_moderator") val isModerator: Boolean = false
 )
 
 data class StreamsResponse(
@@ -732,7 +758,9 @@ data class StreamPollResponse(
     @SerializedName("stream") val stream: LiveStreamInfo,
     @SerializedName("signals") val signals: List<RtcSignalDto> = emptyList(),
     @SerializedName("comments") val comments: List<LiveCommentDto> = emptyList(),
-    @SerializedName("gifts") val gifts: List<StreamGiftDto> = emptyList()
+    @SerializedName("gifts") val gifts: List<StreamGiftDto> = emptyList(),
+    @SerializedName("moderators") val moderators: List<StreamModeratorDto> = emptyList(),
+    @SerializedName("is_muted") val isMuted: Boolean = false
 )
 
 data class StreamCommentRequest(
@@ -970,11 +998,15 @@ data class AnalyticsSummary(
     @SerializedName("streak_days") val streakDays: Int = 0,
     @SerializedName("karma_level") val karmaLevel: String = "",
     @SerializedName("ama_answered_count") val amaAnsweredCount: Int = 0,
-    @SerializedName("top_posts") val topPosts: List<TopPostDto> = emptyList()
+    @SerializedName("top_posts") val topPosts: List<TopPostDto> = emptyList(),
+    @SerializedName("daily_series") val dailySeries: List<AnalyticsDayDto> = emptyList(),
+    @SerializedName("revenue") val revenue: AnalyticsRevenueDto? = null,
+    @SerializedName("top_supporters") val topSupporters: List<AnalyticsSupporterDto> = emptyList()
 )
 
 data class AnalyticsResponse(
     @SerializedName("success") val success: Boolean,
+    @SerializedName("days") val days: Int = 7,
     @SerializedName("analytics") val analytics: AnalyticsSummary
 )
 
@@ -1593,6 +1625,8 @@ data class AdminUserDetailDto(
     @SerializedName("is_banned") val isBanned: Boolean = false,
     @SerializedName("email_verified") val emailVerified: Boolean = false,
     @SerializedName("phone_verified") val phoneVerified: Boolean = false,
+    @SerializedName("verification_status") val verificationStatus: String = "none",
+    @SerializedName("is_verified") val isVerified: Boolean = false,
     @SerializedName("two_factor_enabled") val twoFactorEnabled: Boolean = false,
     @SerializedName("karma_points") val karmaPoints: Int = 0,
     @SerializedName("wallet_balance_uzs") val walletBalanceUzs: Long = 0,
@@ -2019,4 +2053,407 @@ data class WatchPartyCommentRequest(
 data class WatchPartyActionRequest(
     @SerializedName("sub_action") val subAction: String,
     @SerializedName("party_id") val partyId: Int
+)
+
+// --- Mega Feature Pack DTOs (#1 Market, #2 Events, #4 Duet/Stitch, #5 Live Mod/VOD, #6 Studio, #7 Chat Games/ViewOnce, #8 Jobs, #9 Export) ---
+data class RemixSourceDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("user_id") val userId: Int = 0,
+    @SerializedName("username") val username: String = "",
+    @SerializedName("author_avatar") val authorAvatar: String? = null,
+    @SerializedName("content") val content: String = "",
+    @SerializedName("video_path") val videoPath: String? = null,
+    @SerializedName("image_path") val imagePath: String? = null
+)
+
+data class ChatGameDataDto(
+    @SerializedName("type") val type: String = "xo",
+    @SerializedName("p1") val p1: Int = 0,
+    @SerializedName("p2") val p2: Int = 0,
+    @SerializedName("turn_id") val turnId: Int? = null,
+    @SerializedName("board") val board: List<String?> = emptyList(),
+    @SerializedName("p1_move") val p1Move: String? = null,
+    @SerializedName("p2_move") val p2Move: String? = null,
+    @SerializedName("winner_id") val winnerId: Int? = null,
+    @SerializedName("draw") val draw: Boolean = false,
+    @SerializedName("status") val status: String = "active",
+    @SerializedName("bet_coins") val betCoins: Int = 0
+)
+
+data class ViewOnceOpenRequest(
+    @SerializedName("message_id") val messageId: Int
+)
+
+data class ViewOnceOpenResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("message_id") val messageId: Int = 0,
+    @SerializedName("image_path") val imagePath: String? = null,
+    @SerializedName("video_note_path") val videoNotePath: String? = null
+)
+
+data class ChatGameStartRequest(
+    @SerializedName("receiver_id") val receiverId: Int,
+    @SerializedName("game_type") val gameType: String = "xo",
+    @SerializedName("move") val move: String? = null
+)
+
+data class ChatGameMoveRequest(
+    @SerializedName("message_id") val messageId: Int,
+    @SerializedName("cell") val cell: Int? = null,
+    @SerializedName("move") val move: String? = null
+)
+
+data class ChatGameMoveResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("message_id") val messageId: Int = 0,
+    @SerializedName("game_data") val gameData: ChatGameDataDto? = null
+)
+
+data class StreamModeratorDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("username") val username: String = ""
+)
+
+data class StreamToggleScreenResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("screen_sharing") val screenSharing: Boolean = false,
+    @SerializedName("stream") val stream: LiveStreamInfo? = null
+)
+
+data class StreamAssignModRequest(
+    @SerializedName("stream_id") val streamId: Int,
+    @SerializedName("username") val username: String
+)
+
+data class StreamKickUserRequest(
+    @SerializedName("stream_id") val streamId: Int,
+    @SerializedName("target_user_id") val targetUserId: Int,
+    @SerializedName("kind") val kind: String = "mute"
+)
+
+data class StreamDeleteCommentRequest(
+    @SerializedName("stream_id") val streamId: Int,
+    @SerializedName("comment_id") val commentId: Int
+)
+
+data class StreamSaveVodRequest(
+    @SerializedName("stream_id") val streamId: Int,
+    @SerializedName("caption") val caption: String? = null
+)
+
+data class StreamSaveVodResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("post_id") val postId: Int = 0,
+    @SerializedName("vod_video_path") val vodVideoPath: String? = null,
+    @SerializedName("message") val message: String? = null
+)
+
+data class AnalyticsDayDto(
+    @SerializedName("date") val date: String = "",
+    @SerializedName("label") val label: String = "",
+    @SerializedName("posts") val posts: Int = 0,
+    @SerializedName("views") val views: Int = 0,
+    @SerializedName("likes") val likes: Int = 0
+)
+
+data class AnalyticsRevenueDto(
+    @SerializedName("total_uzs") val totalUzs: Long = 0,
+    @SerializedName("donations_uzs") val donationsUzs: Long = 0,
+    @SerializedName("paid_posts_uzs") val paidPostsUzs: Long = 0,
+    @SerializedName("market_uzs") val marketUzs: Long = 0,
+    @SerializedName("events_uzs") val eventsUzs: Long = 0,
+    @SerializedName("vip_count") val vipCount: Int = 0
+)
+
+data class AnalyticsSupporterDto(
+    @SerializedName("user_id") val userId: Int = 0,
+    @SerializedName("username") val username: String = "",
+    @SerializedName("avatar_path") val avatarPath: String? = null,
+    @SerializedName("total_uzs") val totalUzs: Long = 0
+)
+
+data class ExportArchiveDto(
+    @SerializedName("exported_at") val exportedAt: String = "",
+    @SerializedName("profile") val profile: Map<String, Any?> = emptyMap(),
+    @SerializedName("posts") val posts: List<Map<String, Any?>> = emptyList(),
+    @SerializedName("comments") val comments: List<Map<String, Any?>> = emptyList(),
+    @SerializedName("bookmarks") val bookmarks: List<Map<String, Any?>> = emptyList(),
+    @SerializedName("sessions") val sessions: List<Map<String, Any?>> = emptyList()
+)
+
+data class ExportDataResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("export") val export: ExportArchiveDto? = null
+)
+
+data class MarketItemDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("seller_id") val sellerId: Int = 0,
+    @SerializedName("seller_username") val sellerUsername: String = "",
+    @SerializedName("seller_avatar") val sellerAvatar: String? = null,
+    @SerializedName("title") val title: String = "",
+    @SerializedName("description") val description: String = "",
+    @SerializedName("category") val category: String = "Umumiy",
+    @SerializedName("item_type") val itemType: String = "physical",
+    @SerializedName("price_uzs") val priceUzs: Long = 0,
+    @SerializedName("price_coins") val priceCoins: Int = 0,
+    @SerializedName("image_path") val imagePath: String? = null,
+    @SerializedName("digital_file_path") val digitalFilePath: String? = null,
+    @SerializedName("digital_file_name") val digitalFileName: String? = null,
+    @SerializedName("stock_count") val stockCount: Int = 1,
+    @SerializedName("sales_count") val salesCount: Int = 0,
+    @SerializedName("rating_avg") val ratingAvg: Float = 0f,
+    @SerializedName("rating_count") val ratingCount: Int = 0,
+    @SerializedName("status") val status: String = "active",
+    @SerializedName("is_mine") val isMine: Boolean = false,
+    @SerializedName("is_purchased") val isPurchased: Boolean = false,
+    @SerializedName("created_at") val createdAt: String = ""
+)
+
+data class MarketOrderDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("item_id") val itemId: Int = 0,
+    @SerializedName("item_title") val itemTitle: String = "",
+    @SerializedName("item_type") val itemType: String = "physical",
+    @SerializedName("buyer_id") val buyerId: Int = 0,
+    @SerializedName("buyer_username") val buyerUsername: String = "",
+    @SerializedName("seller_id") val sellerId: Int = 0,
+    @SerializedName("seller_username") val sellerUsername: String = "",
+    @SerializedName("currency") val currency: String = "uzs",
+    @SerializedName("amount") val amount: Long = 0,
+    @SerializedName("promo_code") val promoCode: String? = null,
+    @SerializedName("discount_amount") val discountAmount: Long = 0,
+    @SerializedName("my_rating") val myRating: Int? = null,
+    @SerializedName("my_review") val myReview: String? = null,
+    @SerializedName("status") val status: String = "escrow",
+    @SerializedName("buyer_note") val buyerNote: String? = null,
+    @SerializedName("digital_file_path") val digitalFilePath: String? = null,
+    @SerializedName("digital_file_name") val digitalFileName: String? = null,
+    @SerializedName("is_buyer") val isBuyer: Boolean = false,
+    @SerializedName("created_at") val createdAt: String = ""
+)
+
+data class MarketListResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("items") val items: List<MarketItemDto> = emptyList(),
+    @SerializedName("orders") val orders: List<MarketOrderDto> = emptyList(),
+    @SerializedName("wallet_balance_uzs") val walletBalanceUzs: Long = 0,
+    @SerializedName("coins_balance") val coinsBalance: Int = 0
+)
+
+data class MarketActionRequest(
+    @SerializedName("sub_action") val subAction: String,
+    @SerializedName("item_id") val itemId: Int? = null,
+    @SerializedName("order_id") val orderId: Int? = null,
+    @SerializedName("currency") val currency: String? = null,
+    @SerializedName("buyer_note") val buyerNote: String? = null,
+    @SerializedName("promo_code") val promoCode: String? = null,
+    @SerializedName("rating") val rating: Int? = null,
+    @SerializedName("comment") val comment: String? = null
+)
+
+data class MarketActionResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("item_id") val itemId: Int? = null,
+    @SerializedName("order_id") val orderId: Int? = null,
+    @SerializedName("event_id") val eventId: Int? = null,
+    @SerializedName("job_id") val jobId: Int? = null,
+    @SerializedName("final_amount") val finalAmount: Long? = null,
+    @SerializedName("discount_amount") val discountAmount: Long? = null,
+    @SerializedName("promo_code") val promoCode: String? = null,
+    @SerializedName("wallet_balance_uzs") val walletBalanceUzs: Long? = null,
+    @SerializedName("coins_balance") val coinsBalance: Int? = null,
+    @SerializedName("message") val message: String? = null
+)
+
+data class EventTicketDto(
+    @SerializedName("id") val id: Int = 0,
+    @SerializedName("ticket_code") val ticketCode: String = "",
+    @SerializedName("rsvp_status") val rsvpStatus: String = "going",
+    @SerializedName("currency") val currency: String = "free",
+    @SerializedName("paid_amount") val paidAmount: Long = 0,
+    @SerializedName("checked_in_at") val checkedInAt: String? = null
+)
+
+data class EventDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("organizer_id") val organizerId: Int = 0,
+    @SerializedName("organizer_username") val organizerUsername: String = "",
+    @SerializedName("organizer_avatar") val organizerAvatar: String? = null,
+    @SerializedName("title") val title: String = "",
+    @SerializedName("description") val description: String = "",
+    @SerializedName("event_type") val eventType: String = "offline",
+    @SerializedName("location_text") val locationText: String = "",
+    @SerializedName("starts_at") val startsAt: String = "",
+    @SerializedName("capacity") val capacity: Int = 0,
+    @SerializedName("price_uzs") val priceUzs: Long = 0,
+    @SerializedName("price_coins") val priceCoins: Int = 0,
+    @SerializedName("cover_path") val coverPath: String? = null,
+    @SerializedName("status") val status: String = "upcoming",
+    @SerializedName("going_count") val goingCount: Int = 0,
+    @SerializedName("interested_count") val interestedCount: Int = 0,
+    @SerializedName("is_organizer") val isOrganizer: Boolean = false,
+    @SerializedName("my_ticket") val myTicket: EventTicketDto? = null
+)
+
+data class EventAttendeeDto(
+    @SerializedName("ticket_code") val ticketCode: String = "",
+    @SerializedName("rsvp_status") val rsvpStatus: String = "",
+    @SerializedName("paid_amount") val paidAmount: Long = 0,
+    @SerializedName("currency") val currency: String = "free",
+    @SerializedName("checked_in_at") val checkedInAt: String? = null,
+    @SerializedName("username") val username: String = ""
+)
+
+data class EventsListResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("events") val events: List<EventDto> = emptyList(),
+    @SerializedName("attendees") val attendees: List<EventAttendeeDto> = emptyList()
+)
+
+data class EventActionRequest(
+    @SerializedName("sub_action") val subAction: String,
+    @SerializedName("event_id") val eventId: Int,
+    @SerializedName("rsvp_status") val rsvpStatus: String? = null,
+    @SerializedName("currency") val currency: String? = null,
+    @SerializedName("ticket_code") val ticketCode: String? = null
+)
+
+data class EventRsvpResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("ticket") val ticket: EventTicketDto? = null,
+    @SerializedName("wallet_balance_uzs") val walletBalanceUzs: Long? = null,
+    @SerializedName("coins_balance") val coinsBalance: Int? = null,
+    @SerializedName("message") val message: String? = null
+)
+
+data class JobListingDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("author_id") val authorId: Int = 0,
+    @SerializedName("author_username") val authorUsername: String = "",
+    @SerializedName("author_avatar") val authorAvatar: String? = null,
+    @SerializedName("listing_type") val listingType: String = "vacancy",
+    @SerializedName("title") val title: String = "",
+    @SerializedName("company_name") val companyName: String = "",
+    @SerializedName("description") val description: String = "",
+    @SerializedName("budget_text") val budgetText: String = "",
+    @SerializedName("location_text") val locationText: String = "",
+    @SerializedName("remote_allowed") val remoteAllowed: Boolean = true,
+    @SerializedName("status") val status: String = "open",
+    @SerializedName("applications_count") val applicationsCount: Int = 0,
+    @SerializedName("has_applied") val hasApplied: Boolean = false,
+    @SerializedName("my_app_status") val myAppStatus: String? = null,
+    @SerializedName("is_mine") val isMine: Boolean = false,
+    @SerializedName("created_at") val createdAt: String = ""
+)
+
+data class JobApplicationDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("job_id") val jobId: Int = 0,
+    @SerializedName("applicant_id") val applicantId: Int = 0,
+    @SerializedName("applicant_username") val applicantUsername: String = "",
+    @SerializedName("cover_note") val coverNote: String = "",
+    @SerializedName("portfolio_url") val portfolioUrl: String? = null,
+    @SerializedName("cv_path") val cvPath: String? = null,
+    @SerializedName("cv_name") val cvName: String? = null,
+    @SerializedName("status") val status: String = "pending",
+    @SerializedName("created_at") val createdAt: String = ""
+)
+
+data class JobsListResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("jobs") val jobs: List<JobListingDto> = emptyList(),
+    @SerializedName("applications") val applications: List<JobApplicationDto> = emptyList()
+)
+
+data class JobActionRequest(
+    @SerializedName("sub_action") val subAction: String,
+    @SerializedName("job_id") val jobId: Int? = null,
+    @SerializedName("application_id") val applicationId: Int? = null,
+    @SerializedName("listing_type") val listingType: String? = null,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("company_name") val companyName: String? = null,
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("budget_text") val budgetText: String? = null,
+    @SerializedName("location_text") val locationText: String? = null,
+    @SerializedName("remote_allowed") val remoteAllowed: Int? = null,
+    @SerializedName("status") val status: String? = null
+)
+
+data class FollowListResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("type") val type: String = "followers",
+    @SerializedName("users") val users: List<UserSearchItem> = emptyList()
+)
+
+// --- v57: Referral, Coupons & Verification ---
+data class ReferralInfoDto(
+    @SerializedName("code") val code: String = "",
+    @SerializedName("invited_count") val invitedCount: Int = 0,
+    @SerializedName("inviter_bonus") val inviterBonus: Int = 30,
+    @SerializedName("friend_bonus") val friendBonus: Int = 20,
+    @SerializedName("earned_coins_est") val earnedCoinsEst: Int = 0
+)
+
+data class ReferralResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("coins_balance") val coinsBalance: Int = 0,
+    @SerializedName("streak_days") val streakDays: Int = 0,
+    @SerializedName("karma_points") val karmaPoints: Int = 0,
+    @SerializedName("referral") val referral: ReferralInfoDto? = null
+)
+
+data class DiscountCouponDto(
+    @SerializedName("id") val id: Int = 0,
+    @SerializedName("code") val code: String = "",
+    @SerializedName("target_type") val targetType: String = "all",
+    @SerializedName("discount_percent") val discountPercent: Int = 10,
+    @SerializedName("max_uses") val maxUses: Int = 0,
+    @SerializedName("used_count") val usedCount: Int = 0,
+    @SerializedName("is_active") val isActive: Boolean = true
+)
+
+data class CouponsListResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("coupons") val coupons: List<DiscountCouponDto> = emptyList()
+)
+
+data class CouponActionRequest(
+    @SerializedName("sub_action") val subAction: String = "create",
+    @SerializedName("coupon_id") val couponId: Int? = null,
+    @SerializedName("code") val code: String? = null,
+    @SerializedName("target_type") val targetType: String? = "all",
+    @SerializedName("discount_percent") val discountPercent: Int? = 15,
+    @SerializedName("max_uses") val maxUses: Int? = 0
+)
+
+data class VerificationRequestBody(
+    @SerializedName("full_name") val fullName: String,
+    @SerializedName("category") val category: String = "Creator",
+    @SerializedName("reason") val reason: String,
+    @SerializedName("social_link") val socialLink: String? = null
+)
+
+data class VerificationRequestDto(
+    @SerializedName("id") val id: Int = 0,
+    @SerializedName("user_id") val userId: Int = 0,
+    @SerializedName("username") val username: String = "",
+    @SerializedName("full_name") val fullName: String = "",
+    @SerializedName("category") val category: String = "Creator",
+    @SerializedName("reason") val reason: String = "",
+    @SerializedName("social_link") val socialLink: String? = null,
+    @SerializedName("status") val status: String = "pending",
+    @SerializedName("followers_count") val followersCount: Int = 0
+)
+
+data class AdminVerificationListResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("pending_count") val pendingCount: Int = 0,
+    @SerializedName("requests") val requests: List<VerificationRequestDto> = emptyList()
+)
+
+data class AdminReviewVerificationRequest(
+    @SerializedName("request_id") val requestId: Int,
+    @SerializedName("decision") val decision: String,
+    @SerializedName("admin_note") val adminNote: String? = null
 )

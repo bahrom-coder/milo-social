@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
+import android.text.InputType
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -56,6 +57,7 @@ class LoginActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         applyBrandAndServerUi()
+        setupPasswordToggle()
         setupModeSwitch()
         setupSubmit()
         binding.btnForgotPassword.setOnClickListener { showForgotPasswordDialog() }
@@ -67,6 +69,21 @@ class LoginActivity : AppCompatActivity() {
         }
 
         fetchServerConfig()
+    }
+
+    private fun setupPasswordToggle() {
+        var visible = false
+        binding.btnTogglePassword.setOnClickListener {
+            visible = !visible
+            val curPos = binding.etPassword.selectionEnd.coerceAtLeast(0)
+            binding.etPassword.inputType = if (visible) {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            binding.etPassword.setSelection(curPos.coerceAtMost(binding.etPassword.text?.length ?: 0))
+            binding.btnTogglePassword.alpha = if (visible) 1f else 0.55f
+        }
     }
 
     private fun applyBrandAndServerUi() {
@@ -150,20 +167,19 @@ class LoginActivity : AppCompatActivity() {
         )
 
         if (isRegisterMode) {
+            binding.btnAuthMethodSwitch.visibility = View.VISIBLE
             binding.etUsername.visibility = View.VISIBLE
             binding.btnForgotPassword.visibility = View.GONE
-            binding.etPassword.visibility = View.VISIBLE
+            binding.passwordRowLayout.visibility = View.VISIBLE
+            binding.etReferralCode.visibility = View.VISIBLE
             if (isPhoneChannel) {
                 binding.btnAuthMethodSwitch.text = "✉ Email orqali ro'yxatdan o'tish"
                 binding.phoneRowLayout.visibility = View.VISIBLE
-                val showSmsControls = smsRequiredOnRegister || hasSmsGateway || virtualSmsAvailable
+                val showSmsControls = smsRequiredOnRegister
                 binding.btnSendSmsCode.visibility = if (showSmsControls) View.VISIBLE else View.GONE
                 binding.etSmsCode.visibility = if (showSmsControls) View.VISIBLE else View.GONE
-                binding.etSmsCode.hint = if (smsRequiredOnRegister) {
-                    "SMS dan kelgan 6 xonali kod"
-                } else {
-                    "SMS kod (ixtiyoriy — bo'sh qoldirish mumkin)"
-                }
+                if (!showSmsControls) binding.etSmsCode.text?.clear()
+                binding.etSmsCode.hint = "SMS dan kelgan 6 xonali kod"
                 binding.etLoginOrEmail.visibility = View.GONE
             } else {
                 binding.btnAuthMethodSwitch.text = "📱 Telefon orqali ro'yxatdan o'tish"
@@ -174,7 +190,12 @@ class LoginActivity : AppCompatActivity() {
             }
             binding.btnSubmitAuth.text = "Ro'yxatdan o'tish"
         } else {
+            if (!smsRequiredOnRegister && isPhoneChannel) {
+                isPhoneChannel = false
+            }
+            binding.btnAuthMethodSwitch.visibility = if (smsRequiredOnRegister) View.VISIBLE else View.GONE
             binding.etUsername.visibility = View.GONE
+            binding.etReferralCode.visibility = View.GONE
             binding.btnForgotPassword.visibility = View.VISIBLE
             if (isPhoneChannel) {
                 binding.btnAuthMethodSwitch.text = "🔐 Parol bilan kirish (username/email/tel)"
@@ -183,14 +204,15 @@ class LoginActivity : AppCompatActivity() {
                 binding.etSmsCode.visibility = View.VISIBLE
                 binding.etSmsCode.hint = "SMS dan kelgan 6 xonali kod"
                 binding.etLoginOrEmail.visibility = View.GONE
-                binding.etPassword.visibility = View.GONE
+                binding.passwordRowLayout.visibility = View.GONE
             } else {
                 binding.btnAuthMethodSwitch.text = "📱 SMS kod bilan kirish"
                 binding.phoneRowLayout.visibility = View.GONE
                 binding.etSmsCode.visibility = View.GONE
+                binding.etSmsCode.text?.clear()
                 binding.etLoginOrEmail.visibility = View.VISIBLE
                 binding.etLoginOrEmail.hint = "Username, Email yoki Telefon"
-                binding.etPassword.visibility = View.VISIBLE
+                binding.passwordRowLayout.visibility = View.VISIBLE
             }
             binding.btnSubmitAuth.text = "Kirish"
         }
@@ -239,13 +261,14 @@ class LoginActivity : AppCompatActivity() {
             binding.btnSubmitAuth.isEnabled = false
             val api = RetrofitClient.getApiService(tokenManager)
 
+            val refCode = binding.etReferralCode.text?.toString()?.trim()?.removePrefix("@")?.takeIf { it.isNotEmpty() }
             lifecycleScope.launch {
                 try {
                     val res = when {
                         isRegisterMode && isPhoneChannel ->
-                            api.registerPhone(request = RegisterPhoneRequest(username, phone, smsCode, password))
+                            api.registerPhone(request = RegisterPhoneRequest(username, phone, smsCode, password, refCode))
                         isRegisterMode ->
-                            api.register(request = RegisterRequest(username, loginOrEmail, password))
+                            api.register(request = RegisterRequest(username, loginOrEmail, password, refCode))
                         isPhoneChannel ->
                             api.loginSms(request = LoginSmsRequest(phone, smsCode))
                         else ->

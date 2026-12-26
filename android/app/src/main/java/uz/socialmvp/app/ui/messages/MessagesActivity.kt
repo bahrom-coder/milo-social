@@ -15,8 +15,10 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -43,13 +45,18 @@ import uz.socialmvp.app.R
 import uz.socialmvp.app.data.local.OfflineStore
 import uz.socialmvp.app.data.local.PendingMessageExtra
 import uz.socialmvp.app.data.local.TokenManager
+import uz.socialmvp.app.data.model.ChatGameMoveRequest
+import uz.socialmvp.app.data.model.ChatGameStartRequest
 import uz.socialmvp.app.data.model.ChatPartner
 import uz.socialmvp.app.data.model.ConversationItem
 import uz.socialmvp.app.data.model.DeleteMessageRequest
 import uz.socialmvp.app.data.model.DirectMessage
 import uz.socialmvp.app.data.model.EditMessageRequest
+import uz.socialmvp.app.data.model.ForwardMessageRequest
 import uz.socialmvp.app.data.model.ReactMessageRequest
+import uz.socialmvp.app.data.model.TranslateRequest
 import uz.socialmvp.app.data.model.TypingRequest
+import uz.socialmvp.app.data.model.ViewOnceOpenRequest
 import uz.socialmvp.app.data.remote.RetrofitClient
 import uz.socialmvp.app.databinding.ActivityMessagesBinding
 import uz.socialmvp.app.databinding.ItemConversationBinding
@@ -74,6 +81,7 @@ class MessagesActivity : AppCompatActivity() {
     private val offlineGson = Gson()
 
     private var partnerId: Int = 0
+    private var cachedConversations: List<ConversationItem> = emptyList()
     private var lastMessageId: Int = 0
     private var lastTypingSentMs: Long = 0L
     private var mediaRecorder: MediaRecorder? = null
@@ -82,6 +90,7 @@ class MessagesActivity : AppCompatActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private var replyToMsg: DirectMessage? = null
     private var selectedTtlSeconds: Int = 0
+    private var nextMediaViewOnce: Boolean = false
     private var searchQuery: String = ""
     private var activePartnerObj: ChatPartner? = null
     private var pendingVideoCaptureFile: File? = null
@@ -150,8 +159,11 @@ class MessagesActivity : AppCompatActivity() {
             openThread(partnerId)
         }
         msgAdapter = MessageAdapter(
+            currentUserId = tokenManager.getUserId(),
             onPlayAudio = { path -> playAudioUrl(RetrofitClient.resolveUrl(path, tokenManager)) },
-            onLongClickMessage = { msg -> showMessageOptions(msg) }
+            onLongClickMessage = { msg -> showMessageOptions(msg) },
+            onOpenViewOnce = { msg -> openViewOnceMedia(msg) },
+            onGameMove = { msg, cell, rpsMove -> playChatGameMove(msg, cell, rpsMove) }
         )
 
         binding.recyclerChat.layoutManager = LinearLayoutManager(this)
@@ -244,6 +256,7 @@ class MessagesActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val res = api.getConversations()
+                cachedConversations = res.conversations
                 offlineStore.saveConversations(res.conversations)
                 convAdapter.submit(res.conversations)
                 binding.tvChatStatus.visibility = View.GONE
@@ -618,6 +631,7 @@ class MessagesActivity : AppCompatActivity() {
     private fun sendImageMessage(uri: Uri) {
         val mime = contentResolver.getType(uri) ?: "image/jpeg"
         val ext = when (mime) {
+            "image/gif" -> "gif"
             "image/png" -> "png"
             "image/webp" -> "webp"
             else -> "jpg"
@@ -634,14 +648,18 @@ class MessagesActivity : AppCompatActivity() {
         val api = RetrofitClient.getApiService(tokenManager)
         lifecycleScope.launch {
             try {
+                val voFlag = nextMediaViewOnce
+                nextMediaViewOnce = false
                 val imgPart = MultipartBody.Part.createFormData("image", file.name, file.asRequestBody(mime.toMediaTypeOrNull()))
                 val replyPart = replyToMsg?.id?.toString()?.toRequestBody("text/plain".toMediaType())
                 val ttlPart = if (selectedTtlSeconds > 0) selectedTtlSeconds.toString().toRequestBody("text/plain".toMediaType()) else null
+                val voPart = if (voFlag) "1".toRequestBody("text/plain".toMediaType()) else null
                 val res = api.sendMessage(
                     receiverId = partnerId.toString().toRequestBody("text/plain".toMediaType()),
                     content = "".toRequestBody("text/plain".toMediaType()),
                     replyToId = replyPart,
                     ttlSeconds = ttlPart,
+                    isViewOnce = voPart,
                     image = imgPart
                 )
                 setReplyTarget(null)
@@ -773,11 +791,27 @@ class MessagesActivity : AppCompatActivity() {
     }
 
     private fun showAttachChooserSheet() {
+        val voLabel = if (nextMediaViewOnce) "💣 1x Ko'rish: YOQILGAN (O'chirish)" else "👁 1 marta ko'rish (View-Once)"
         showModernBottomSheet(
-            title = "Media va fayl biriktirish",
-            subtitle = "Rasm, dumaloq video yoki hujjat yuboring",
+            title = "Media, O'yinlar va Fayllar",
+            subtitle = if (nextMediaViewOnce) "Keyingi rasm yoki video doira 1 marta ochiladi" else "Rasm, dumaloq video, hujjat yoki mini-o'yin",
             actions = listOf(
-                SheetAction("🖼", "Rasm yuborish", "Galereyadan JPG, PNG yoki WEBP") {
+                SheetAction("💣", voLabel, "Keyingi rasm/video doiraga amal qiladi") {
+                    nextMediaViewOnce = !nextMediaViewOnce
+                    Toast.makeText(
+                        this,
+                        if (nextMediaViewOnce) "💣 Keyingi media 1 marta ko'riladi" else "Oddiy media rejimi",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    showAttachChooserSheet()
+                },
+                SheetAction("🎮", "Mini-o'yin: X-O (Tic-Tac-Toe)", "Suhbatdosh bilan o'ynash") {
+                    startChatGame("xo")
+                },
+                SheetAction("✊", "Mini-o'yin: Tosh-Qaychi-Qog'oz", "Yashirin yurish yuborish") {
+                    showRpsStartPicker()
+                },
+                SheetAction("🖼", "Rasm / GIF yuborish", "Galereyadan JPG, PNG, WEBP yoki GIF") {
                     (application as? MiloApplication)?.suppressNextLockOnce()
                     chatImagePicker.launch("image/*")
                 },
@@ -828,6 +862,8 @@ class MessagesActivity : AppCompatActivity() {
         val api = RetrofitClient.getApiService(tokenManager)
         lifecycleScope.launch {
             try {
+                val voFlag = nextMediaViewOnce
+                nextMediaViewOnce = false
                 val part = MultipartBody.Part.createFormData(
                     "video_note",
                     file.name,
@@ -835,11 +871,13 @@ class MessagesActivity : AppCompatActivity() {
                 )
                 val replyPart = replyToMsg?.id?.toString()?.toRequestBody("text/plain".toMediaType())
                 val ttlPart = if (selectedTtlSeconds > 0) selectedTtlSeconds.toString().toRequestBody("text/plain".toMediaType()) else null
+                val voPart = if (voFlag) "1".toRequestBody("text/plain".toMediaType()) else null
                 val res = api.sendMessage(
                     receiverId = partnerId.toString().toRequestBody("text/plain".toMediaType()),
                     content = "".toRequestBody("text/plain".toMediaType()),
                     replyToId = replyPart,
                     ttlSeconds = ttlPart,
+                    isViewOnce = voPart,
                     videoNote = part
                 )
                 setReplyTarget(null)
@@ -956,12 +994,42 @@ class MessagesActivity : AppCompatActivity() {
         )
         if (!msg.isDeleted) {
             actions.add(SheetAction("❤️", "Reaksiya qoldirish", "❤️ 🔥 😂 👍 😮") { showReactionPicker(msg) })
+            actions.add(SheetAction("➡", "Yo'naltirish (Forward)") { showForwardDialog(msg) })
+            if (msg.content.isNotBlank() && msg.messageType != "game") {
+                actions.add(SheetAction("🌐", "Tarjima qilish") { translateChatMessage(msg) })
+            }
         }
         if (msg.isMine && !msg.isDeleted) {
             actions.add(SheetAction("✎", "Tahrirlash") { promptEditMessage(msg) })
             actions.add(SheetAction("🗑", "Hammada o'chirish", isDestructive = true) { confirmDeleteMessage(msg) })
         }
         showModernBottomSheet("Xabar amallari", null, actions)
+    }
+
+    private fun showForwardDialog(msg: DirectMessage) {
+        val list = cachedConversations.ifEmpty { offlineStore.loadConversations() }
+        if (list.isEmpty()) {
+            Toast.makeText(this, "Yo'naltirish uchun suhbatdosh topilmadi", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = list.map { "@${it.partnerUsername}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("➡ Xabarni kimga yo'naltirasiz?")
+            .setItems(names) { _, idx ->
+                val target = list[idx]
+                val api = RetrofitClient.getApiService(tokenManager)
+                lifecycleScope.launch {
+                    runCatching {
+                        api.forwardMessage(request = ForwardMessageRequest(msg.id, target.partnerId))
+                    }.onSuccess { r ->
+                        Toast.makeText(this@MessagesActivity, r.message ?: "@${target.partnerUsername} ga yo'naltirildi", Toast.LENGTH_SHORT).show()
+                    }.onFailure { err ->
+                        Toast.makeText(this@MessagesActivity, RetrofitClient.parseError(err), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
     }
 
     private fun promptEditMessage(msg: DirectMessage) {
@@ -1103,9 +1171,101 @@ class MessagesActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun translateChatMessage(msg: DirectMessage) {
+        val cur = tokenManager.getLanguage()
+        val target = if (cur == "uz") "en" else cur
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.translateText(request = TranslateRequest(msg.content, target))
+                AlertDialog.Builder(this@MessagesActivity)
+                    .setTitle("🌐 Tarjima (${target.uppercase()})")
+                    .setMessage(res.translatedText.ifBlank { msg.content })
+                    .setPositiveButton("Yopish", null)
+                    .show()
+            }.onFailure {
+                Toast.makeText(this@MessagesActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun openViewOnceMedia(msg: DirectMessage) {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.viewOnceMessage(request = ViewOnceOpenRequest(msg.id))
+                val idx = messages.indexOfFirst { it.id == msg.id }
+                if (idx >= 0) {
+                    messages[idx] = messages[idx].copy(isViewed = true, imagePath = null, videoNotePath = null)
+                    offlineStore.saveThread(partnerId, messages.filter { it.id > 0 })
+                    applyThreadListToAdapter()
+                }
+                if (!res.imagePath.isNullOrBlank()) {
+                    showFullscreenImageViewer(RetrofitClient.resolveUrl(res.imagePath, tokenManager), "💣 Bir martalik rasm")
+                } else if (!res.videoNotePath.isNullOrBlank()) {
+                    showFullscreenVideoPlayer(RetrofitClient.resolveUrl(res.videoNotePath, tokenManager))
+                } else {
+                    Toast.makeText(this@MessagesActivity, "Media topilmadi", Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure {
+                Toast.makeText(this@MessagesActivity, RetrofitClient.parseError(it), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun showRpsStartPicker() {
+        val moves = arrayOf("rock", "scissors", "paper")
+        val labels = arrayOf("🪨 Tosh", "✂️ Qaychi", "📄 Qog'oz")
+        AlertDialog.Builder(this)
+            .setTitle("✊ Yurishingizni tanlang")
+            .setItems(labels) { _, idx ->
+                startChatGame("rps", moves[idx])
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
+    private fun startChatGame(type: String, move: String? = null) {
+        if (partnerId <= 0) return
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.startChatGame(request = ChatGameStartRequest(partnerId, type, move))
+                binding.tvChatEmpty.visibility = View.GONE
+                messages.add(res.message)
+                lastMessageId = maxOf(lastMessageId, res.message.id)
+                offlineStore.saveThread(partnerId, messages.filter { it.id > 0 })
+                applyThreadListToAdapter()
+                binding.recyclerChat.scrollToPosition(messages.size - 1)
+            }.onFailure {
+                Toast.makeText(this@MessagesActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun playChatGameMove(msg: DirectMessage, cell: Int?, rpsMove: String?) {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.moveChatGame(request = ChatGameMoveRequest(msg.id, cell, rpsMove))
+                val idx = messages.indexOfFirst { it.id == msg.id }
+                if (idx >= 0 && res.gameData != null) {
+                    messages[idx] = messages[idx].copy(gameData = res.gameData)
+                    offlineStore.saveThread(partnerId, messages.filter { it.id > 0 })
+                    applyThreadListToAdapter()
+                }
+            }.onFailure {
+                Toast.makeText(this@MessagesActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private class MessageAdapter(
+        private val currentUserId: Int,
         private val onPlayAudio: (String) -> Unit,
-        private val onLongClickMessage: (DirectMessage) -> Unit
+        private val onLongClickMessage: (DirectMessage) -> Unit,
+        private val onOpenViewOnce: (DirectMessage) -> Unit,
+        private val onGameMove: (DirectMessage, Int?, String?) -> Unit
     ) : RecyclerView.Adapter<MessageAdapter.Holder>() {
 
         private var items: List<DirectMessage> = emptyList()
@@ -1156,9 +1316,110 @@ class MessagesActivity : AppCompatActivity() {
                     b.msgDocBox.visibility = View.GONE
                     b.btnMsgPlayAudio.visibility = View.GONE
                     b.tvMsgReactions.visibility = View.GONE
+                    b.msgViewOnceBox.visibility = View.GONE
+                    b.msgGameBox.visibility = View.GONE
                 } else {
                     b.tvMsgText.visibility = if (m.content.isBlank()) View.GONE else View.VISIBLE
                     b.tvMsgText.text = m.content
+
+                    if (m.isViewOnce) {
+                        b.msgViewOnceBox.visibility = View.VISIBLE
+                        when {
+                            m.isViewed -> {
+                                b.tvMsgViewOnceStatus.text = "🌫 Media 1 marta ko'rildi va yopildi"
+                                b.btnMsgViewOnceOpen.visibility = View.GONE
+                            }
+                            !m.isMine -> {
+                                b.tvMsgViewOnceStatus.text = "💣 Bir martalik media"
+                                b.btnMsgViewOnceOpen.visibility = View.VISIBLE
+                                b.btnMsgViewOnceOpen.setOnClickListener { onOpenViewOnce(m) }
+                            }
+                            else -> {
+                                b.tvMsgViewOnceStatus.text = "💣 1x ko'rishga yuborildi"
+                                b.btnMsgViewOnceOpen.visibility = View.GONE
+                            }
+                        }
+                    } else {
+                        b.msgViewOnceBox.visibility = View.GONE
+                    }
+
+                    val gd = m.gameData
+                    if (m.messageType == "game" && gd != null) {
+                        val ctx = b.root.context
+                        val density = ctx.resources.displayMetrics.density
+                        b.msgGameBox.visibility = View.VISIBLE
+                        b.msgGameBox.removeAllViews()
+                        if (gd.type == "xo") {
+                            for (r in 0..2) {
+                                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                                for (c in 0..2) {
+                                    val idx = r * 3 + c
+                                    val mark = gd.board.getOrNull(idx)
+                                    val canTap = gd.status == "active" && gd.turnId == currentUserId && mark == null
+                                    row.addView(Button(ctx).apply {
+                                        text = mark ?: "·"
+                                        textSize = 15f
+                                        isAllCaps = false
+                                        isEnabled = canTap
+                                        val sz = (46 * density).toInt()
+                                        layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                                            setMargins((2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt(), (2 * density).toInt())
+                                        }
+                                        setPadding(0, 0, 0, 0)
+                                        setOnClickListener { onGameMove(m, idx, null) }
+                                    })
+                                }
+                                b.msgGameBox.addView(row)
+                            }
+                        } else if (gd.type == "rps") {
+                            val moveLabel: (String?) -> String = { mv ->
+                                when (mv) {
+                                    "rock" -> "🪨 Tosh"
+                                    "scissors" -> "✂️ Qaychi"
+                                    "paper" -> "📄 Qog'oz"
+                                    "hidden" -> "🔒 Yashirin"
+                                    else -> "⏳"
+                                }
+                            }
+                            b.msgGameBox.addView(TextView(ctx).apply {
+                                text = "Boshlovchi: ${moveLabel(gd.p1Move)} | Raqib: ${moveLabel(gd.p2Move)}"
+                                textSize = 12.5f
+                                setPadding(0, 0, 0, (6 * density).toInt())
+                            })
+                            if (gd.status == "waiting" && gd.p2 == currentUserId) {
+                                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                                listOf("rock" to "🪨", "scissors" to "✂️", "paper" to "📄").forEach { (code, ico) ->
+                                    row.addView(Button(ctx).apply {
+                                        text = ico
+                                        isAllCaps = false
+                                        layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (38 * density).toInt()).apply {
+                                            marginEnd = (4 * density).toInt()
+                                        }
+                                        setPadding(0, 0, 0, 0)
+                                        setOnClickListener { onGameMove(m, null, code) }
+                                    })
+                                }
+                                b.msgGameBox.addView(row)
+                            }
+                        }
+                        val statusStr = when {
+                            gd.draw -> "🤝 Durrang!"
+                            gd.winnerId != null && gd.winnerId == currentUserId -> "🏆 Siz yutdingiz!"
+                            gd.winnerId != null -> "😔 Raqib yutdi"
+                            gd.type == "xo" && gd.turnId == currentUserId -> "🟢 Sizning navbatingiz"
+                            gd.type == "xo" -> "⏳ Raqib navbati"
+                            gd.status == "waiting" && gd.p2 == currentUserId -> "👇 Javob bering"
+                            else -> "⏳ Raqib javobi kutilmoqda"
+                        }
+                        b.msgGameBox.addView(TextView(ctx).apply {
+                            text = statusStr
+                            textSize = 12f
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                            setPadding(0, (4 * density).toInt(), 0, 0)
+                        })
+                    } else {
+                        b.msgGameBox.visibility = View.GONE
+                    }
 
                     if (m.sticker != null) {
                         val gifPath = ShopStyleHelper.giftGifAssetPath(m.sticker.code.ifBlank { m.sticker.emoji })

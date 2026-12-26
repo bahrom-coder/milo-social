@@ -58,6 +58,16 @@ try {
                 handleCoinWheel($pdo, $user, $method, $input);
                 break;
 
+            case 'referral':
+                $user = getAuthUser(true);
+                handleReferralInfo($pdo, $user);
+                break;
+
+            case 'coupons':
+                $user = getAuthUser(true);
+                handleDiscountCoupons($pdo, $user, $method, $input);
+                break;
+
             default:
                 jsonError('Noma\'lum features action', 400);
         }
@@ -908,4 +918,139 @@ function handleCoinWheel(PDO $pdo, array $user, string $method, array $input): n
         'rewards'            => $rewards,
         'message'            => "🎡 Omad barabanidan +{$wonCoins} tanga yutdingiz!",
     ]);
+}
+
+function handleReferralInfo(PDO $pdo, array $user): never
+{
+    $userId = (int) $user['id'];
+    $refSt  = $pdo->prepare('SELECT COUNT(*) FROM users WHERE referred_by_id = :u');
+    $refSt->execute([':u' => $userId]);
+    $refCount = (int) $refSt->fetchColumn();
+
+    $balSt = $pdo->prepare('SELECT coins_balance, streak_days, karma_points FROM users WHERE id = :u LIMIT 1');
+    $balSt->execute([':u' => $userId]);
+    $uStats = $balSt->fetch() ?: [];
+
+    jsonResponse([
+        'success'       => true,
+        'coins_balance' => (int) ($uStats['coins_balance'] ?? 0),
+        'streak_days'   => (int) ($uStats['streak_days'] ?? 0),
+        'karma_points'  => (int) ($uStats['karma_points'] ?? 0),
+        'referral'      => [
+            'code'             => (string) $user['username'],
+            'invited_count'    => $refCount,
+            'inviter_bonus'    => 30,
+            'friend_bonus'     => 20,
+            'earned_coins_est' => $refCount * 30,
+        ],
+    ]);
+}
+
+function handleDiscountCoupons(PDO $pdo, array $user, string $method, array $input): never
+{
+    $userId = (int) $user['id'];
+
+    if ($method === 'GET') {
+        $validateCode = strtoupper(trim((string) ($_GET['validate'] ?? '')));
+        if ($validateCode !== '') {
+            $creatorId  = (int) ($_GET['creator_id'] ?? 0);
+            $targetType = strtolower(trim((string) ($_GET['target_type'] ?? 'market')));
+            $basePrice  = max(0, (int) ($_GET['price'] ?? 0));
+
+            $st = $pdo->prepare('SELECT * FROM discount_coupons WHERE code = :c AND is_active = 1 LIMIT 1');
+            $st->execute([':c' => $validateCode]);
+            $c = $st->fetch();
+            if (!$c || ($creatorId > 0 && (int) $c['creator_id'] !== $creatorId)) {
+                jsonError('Promo-kod topilmadi yoki ushbu sotuvchi uchun mos emas', 404);
+            }
+            if ($c['target_type'] !== 'all' && $c['target_type'] !== $targetType) {
+                jsonError('Promo-kod ushbu bo\'lim uchun emas', 422);
+            }
+            if ($c['expires_at'] !== null && strtotime((string) $c['expires_at']) < time()) {
+                jsonError('Promo-kod muddati tugagan', 410);
+            }
+            if ((int) $c['max_uses'] > 0 && (int) $c['used_count'] >= (int) $c['max_uses']) {
+                jsonError('Promo-kod limiti tugagan', 409);
+            }
+            $pct = max(1, min(80, (int) $c['discount_percent']));
+            $disc = $basePrice > 0 ? min(max(0, $basePrice - 1), (int) floor($basePrice * $pct / 100)) : 0;
+            jsonResponse([
+                'success'          => true,
+                'code'             => (string) $c['code'],
+                'discount_percent' => $pct,
+                'discount_amount'  => $disc,
+                'final_price'      => max(0, $basePrice - $disc),
+            ]);
+        }
+
+        $st = $pdo->prepare('SELECT * FROM discount_coupons WHERE creator_id = :u ORDER BY id DESC LIMIT 40');
+        $st->execute([':u' => $userId]);
+        $coupons = array_map(static fn (array $r): array => [
+            'id'               => (int) $r['id'],
+            'code'             => (string) $r['code'],
+            'target_type'      => (string) $r['target_type'],
+            'discount_percent' => (int) $r['discount_percent'],
+            'max_uses'         => (int) $r['max_uses'],
+            'used_count'       => (int) $r['used_count'],
+            'is_active'        => (bool) ((int) $r['is_active']),
+            'expires_at'       => $r['expires_at'],
+            'created_at'       => (string) $r['created_at'],
+        ], $st->fetchAll());
+        jsonResponse(['success' => true, 'coupons' => $coupons]);
+    }
+
+    $subAct = strtolower(trim((string) ($input['sub_action'] ?? 'create')));
+    if ($subAct === 'toggle') {
+        $cid = (int) ($input['coupon_id'] ?? 0);
+        if ($cid <= 0) jsonError('coupon_id kerak', 422);
+        $pdo->prepare('UPDATE discount_coupons SET is_active = 1 - is_active WHERE id = :id AND creator_id = :u')
+            ->execute([':id' => $cid, ':u' => $userId]);
+        jsonResponse(['success' => true, 'message' => 'Kupon holati yangilandi']);
+    }
+    if ($subAct === 'delete') {
+        $cid = (int) ($input['coupon_id'] ?? 0);
+        if ($cid <= 0) jsonError('coupon_id kerak', 422);
+        $pdo->prepare('DELETE FROM discount_coupons WHERE id = :id AND creator_id = :u')
+            ->execute([':id' => $cid, ':u' => $userId]);
+        jsonResponse(['success' => true, 'message' => 'Promo-kod o\'chirildi']);
+    }
+
+    $code = strtoupper(trim((string) ($input['code'] ?? '')));
+    if (!preg_match('/^[A-Z0-9_-]{3,24}$/', $code)) {
+        jsonError('Promo-kod 3-24 belgi (A-Z, 0-9, -, _) bo\'lishi kerak', 422);
+    }
+    $targetType = strtolower(trim((string) ($input['target_type'] ?? 'all')));
+    if (!in_array($targetType, ['all', 'market', 'event'], true)) {
+        $targetType = 'all';
+    }
+    $pct = max(5, min(80, (int) ($input['discount_percent'] ?? 10)));
+    $maxUses = max(0, min(100000, (int) ($input['max_uses'] ?? 0)));
+    $expDays = max(0, min(365, (int) ($input['expires_days'] ?? 30)));
+    $expiresAt = $expDays > 0 ? date('Y-m-d H:i:s', time() + $expDays * 86400) : null;
+
+    try {
+        $pdo->prepare(
+            'INSERT INTO discount_coupons (creator_id, code, target_type, discount_percent, max_uses, expires_at)
+             VALUES (:uid, :c, :tt, :pct, :mu, :exp)'
+        )->execute([
+            ':uid' => $userId,
+            ':c'   => $code,
+            ':tt'  => $targetType,
+            ':pct' => $pct,
+            ':mu'  => $maxUses,
+            ':exp' => $expiresAt,
+        ]);
+    } catch (PDOException $e) {
+        if ((string) $e->getCode() === '23000') {
+            jsonError('Bu promo-kod allaqachon band', 409);
+        }
+        throw $e;
+    }
+
+    jsonResponse([
+        'success'   => true,
+        'coupon_id' => (int) $pdo->lastInsertId(),
+        'code'      => $code,
+        'message'   => "Promo-kod ({$code} — {$pct}% chegirma) yaratildi!",
+    ], 201);
 }

@@ -232,7 +232,9 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         expiresInMinutes: Int? = null,
         maxViews: Int? = null,
         status: String = "published",
-        scheduledAt: String? = null
+        scheduledAt: String? = null,
+        remixOfId: Int? = null,
+        remixMode: String? = null
     ) {
         val trimmed = content.trim()
         val pq = pollQuestion?.trim().orEmpty()
@@ -267,6 +269,8 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
                 val tsBody = if (priceUzs >= 1000) teaserText?.trim()?.takeIf { it.isNotEmpty() }?.toRequestBody("text/plain".toMediaType()) else null
                 val gtBody = if (goalTargetUzs >= 1000) (goalTitle?.trim()?.ifBlank { "Maqsadli yig'im" } ?: "Maqsadli yig'im").toRequestBody("text/plain".toMediaType()) else null
                 val gmBody = if (goalTargetUzs >= 1000) goalTargetUzs.toString().toRequestBody("text/plain".toMediaType()) else null
+                val rxIdBody = remixOfId?.takeIf { it > 0 }?.toString()?.toRequestBody("text/plain".toMediaType())
+                val rxModeBody = if (remixOfId != null && remixOfId > 0) (remixMode ?: "duet").toRequestBody("text/plain".toMediaType()) else null
 
                 val imageParts = imageFiles.take(4).map { (file, mime) ->
                     MultipartBody.Part.createFormData("images[]", file.name, file.asRequestBody(mime.toMediaTypeOrNull()))
@@ -299,6 +303,8 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
                     teaserText = tsBody,
                     goalTitle = gtBody,
                     goalTargetUzs = gmBody,
+                    remixOfId = rxIdBody,
+                    remixMode = rxModeBody,
                     images = imageParts,
                     video = videoPart,
                     audio = audioPart

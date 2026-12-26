@@ -7,7 +7,7 @@
     <title>Lenta — Milo</title>
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="style.css?v=48">
+    <link rel="stylesheet" href="style.css?v=58">
 </head>
 <body data-page="feed" class="has-mobile-bottom-nav">
     <header class="topbar">
@@ -89,6 +89,18 @@
                 <a href="watch.html" class="nav-rail-link">
                     <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><polygon points="10 8 15 11 10 14 10 8"/></svg>
                     <span class="nav-label">Watch</span>
+                </a>
+                <a href="market.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg>
+                    <span class="nav-label">Market</span>
+                </a>
+                <a href="events.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    <span class="nav-label">Tadbirlar</span>
+                </a>
+                <a href="jobs.html" class="nav-rail-link">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+                    <span class="nav-label">Ishlar</span>
                 </a>
                 <a href="groups.html?kind=group" class="nav-rail-link" title="Guruhlar">
                     <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -318,11 +330,11 @@
 
                     <div class="composer-footer">
                         <div class="composer-tools">
-                            <label class="btn btn-ghost btn-sm file-label" for="postImage" title="Rasm (max 4)">
+                            <label class="btn btn-ghost btn-sm file-label" for="postImage" title="Rasm yoki GIF (max 4)">
                                 <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                                <span>Rasm</span>
+                                <span>Rasm / GIF</span>
                             </label>
-                            <input type="file" id="postImage" name="images" accept="image/jpeg,image/png,image/webp" multiple hidden>
+                            <input type="file" id="postImage" name="images" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
                             <label class="btn btn-ghost btn-sm file-label" for="postVideo" title="Video">
                                 <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
                                 <span>Video</span>
@@ -372,10 +384,12 @@
                 <div id="trendingTagsRow" class="trending-tags-row"></div>
                 <div id="suggestedUsersRow" class="suggested-users-row"></div>
                 <div class="side-quick-links" style="margin-top:6px;">
+                    <a href="market.html" class="side-quick-link">Market</a>
+                    <a href="events.html" class="side-quick-link">Tadbirlar</a>
+                    <a href="jobs.html" class="side-quick-link">Ishlar</a>
                     <a href="clubs.html" class="side-quick-link">Klublar</a>
-                    <a href="spaces.html" class="side-quick-link">Xonalar</a>
-                    <a href="groups.html?kind=group" class="side-quick-link">Guruhlar</a>
                     <a href="live.html" class="side-quick-link">Live</a>
+                    <a href="leaderboard.html" class="side-quick-link">Reyting</a>
                 </div>
             </section>
         </aside>
@@ -478,7 +492,7 @@
                             <span>Kamera</span>
                         </button>
                     </div>
-                    <input type="file" id="storyImageInput" accept="image/jpeg,image/png,image/webp" hidden>
+                    <input type="file" id="storyImageInput" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
                     <input type="file" id="storyVideoInput" accept="video/mp4,video/webm" hidden>
                     <input type="color" id="storyColorInput" value="#1d61f2" hidden>
 
@@ -564,11 +578,12 @@
         </a>
     </nav>
 
+    <button type="button" id="scrollTopFab" class="scroll-top-fab hidden" aria-label="Yuqoriga qaytish" title="Yuqoriga">↑</button>
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <script src="i18n.js?v=48"></script>
-    <script src="subtext_v7.js?v=48"></script>
-    <script src="payments_v9.js?v=48"></script>
-    <script src="app.js?v=48"></script>
+    <script src="i18n.js?v=58"></script>
+    <script src="subtext_v7.js?v=58"></script>
+    <script src="payments_v9.js?v=58"></script>
+    <script src="app.js?v=58"></script>
 </body>
 </html>

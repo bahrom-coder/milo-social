@@ -43,6 +43,9 @@
         <activity android:name=".ui.reels.ReelsActivity" android:exported="false" />
         <activity android:name=".ui.watch.WatchPartyActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.leaderboard.LeaderboardActivity" android:exported="false" />
+        <activity android:name=".ui.market.MarketActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.events.EventsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.jobs.JobsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

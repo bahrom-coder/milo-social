@@ -539,6 +539,21 @@ function getFeatureFlagDefinitions(): array
             'group'    => 'Qo\'shimcha',
             'error'    => 'Qidiruv funksiyasi admin tomonidan o\'chirilgan',
         ],
+        'market_enabled' => [
+            'label'    => 'Milo Market (Do\'kon & Escrow)',
+            'group'    => 'Monetizatsiya',
+            'error'    => 'Milo Market bo\'limi admin tomonidan o\'chirilgan',
+        ],
+        'events_enabled' => [
+            'label'    => 'Tadbirlar va QR Chiptalar',
+            'group'    => 'Hamjamiyat',
+            'error'    => 'Tadbirlar bo\'limi admin tomonidan o\'chirilgan',
+        ],
+        'jobs_enabled' => [
+            'label'    => 'Vakansiyalar va Frilans (Milo Jobs)',
+            'group'    => 'Hamjamiyat',
+            'error'    => 'Ish o\'rinlari bo\'limi admin tomonidan o\'chirilgan',
+        ],
     ];
 }
 
@@ -831,20 +846,34 @@ function saveProcessedImage(array $file, string $prefix = 'post', int $maxDimens
         'image/jpeg' => 'jpg',
         'image/png'  => 'png',
         'image/webp' => 'webp',
+        'image/gif'  => 'gif',
     ];
 
     if (!isset($allowedMimeMap[$mime])) {
-        jsonError('Faqat JPG, PNG va WEBP formatdagi rasmlarga ruxsat etiladi', 422);
+        jsonError('Faqat JPG, PNG, WEBP yoki GIF formatdagi rasmlarga ruxsat etiladi', 422);
     }
 
     $origExt     = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
-    $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+    $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
     if ($origExt !== '' && !in_array($origExt, $allowedExts, true)) {
         jsonError('Fayl kengaytmasi ruxsat etilmagan', 422);
     }
 
-    if (@getimagesize($tmpName) === false) {
+    $imgInfo = @getimagesize($tmpName);
+    if ($imgInfo === false) {
         jsonError('Yuklangan fayl buzilgan yoki haqiqiy rasm emas', 422);
+    }
+
+    if ($mime === 'image/gif') {
+        if (($imgInfo[2] ?? 0) !== IMAGETYPE_GIF) {
+            jsonError('Yuklangan fayl haqiqiy GIF emas', 422);
+        }
+        $fh = @fopen($tmpName, 'rb');
+        $sig = $fh ? (string) fread($fh, 6) : '';
+        if ($fh) fclose($fh);
+        if ($sig !== 'GIF87a' && $sig !== 'GIF89a') {
+            jsonError('Yaroqsiz GIF sarlavhasi', 422);
+        }
     }
 
     if (!is_dir(UPLOAD_DIR) && !mkdir(UPLOAD_DIR, 0755, true) && !is_dir(UPLOAD_DIR)) {
@@ -855,7 +884,8 @@ function saveProcessedImage(array $file, string $prefix = 'post', int $maxDimens
     $fileName     = $prefix . '_' . bin2hex(random_bytes(16)) . '.' . $safeExt;
     $destFullPath = UPLOAD_DIR . '/' . $fileName;
 
-    $reencoded = reencodeImageWithGd($tmpName, $destFullPath, $mime, $maxDimension);
+    // Animatsiyali GIF kadrlarini yo'qotmaslik uchun GD qayta kodlamaymiz
+    $reencoded = $mime === 'image/gif' ? false : reencodeImageWithGd($tmpName, $destFullPath, $mime, $maxDimension);
     if (!$reencoded && !move_uploaded_file($tmpName, $destFullPath)) {
         jsonError('Rasmni serverga saqlab bo\'lmadi', 500);
     }
@@ -979,6 +1009,8 @@ function getPostSelectColumns(string $likeUidParam = ':current_user_id', string 
         p.video_path,
         p.audio_path,
         p.repost_of_id,
+        p.remix_of_id,
+        p.remix_mode,
         p.community_id,
         p.thread_root_id,
         p.thread_order,
@@ -1022,7 +1054,13 @@ function getPostSelectColumns(string $likeUidParam = ':current_user_id', string 
         rp.content AS rp_content,
         rp.image_path AS rp_image_path,
         rp.video_path AS rp_video_path,
-        rp.created_at AS rp_created_at
+        rp.created_at AS rp_created_at,
+        rx.user_id AS rmx_user_id,
+        rxu.username AS rmx_username,
+        rxu.avatar_path AS rmx_author_avatar,
+        rx.content AS rmx_content,
+        rx.video_path AS rmx_video_path,
+        rx.image_path AS rmx_image_path
     ";
 }
 
@@ -1033,6 +1071,8 @@ function getPostFromJoins(): string
         INNER JOIN users u ON u.id = p.user_id
         LEFT JOIN posts rp ON rp.id = p.repost_of_id
         LEFT JOIN users ru ON ru.id = rp.user_id
+        LEFT JOIN posts rx ON rx.id = p.remix_of_id
+        LEFT JOIN users rxu ON rxu.id = rx.user_id
         LEFT JOIN communities cm ON cm.id = p.community_id
     ';
 }
@@ -1041,6 +1081,8 @@ function formatPostRow(array $row, int $currentUserId = 0): array
 {
     $authorId   = (int) $row['user_id'];
     $repostOfId = ($row['repost_of_id'] ?? null) !== null ? (int) $row['repost_of_id'] : null;
+    $remixOfId  = ($row['remix_of_id'] ?? null) !== null ? (int) $row['remix_of_id'] : null;
+    $remixMode  = (string) ($row['remix_mode'] ?? 'none');
 
     $repostOf = null;
     if ($repostOfId !== null && ($row['rp_username'] ?? null) !== null) {
@@ -1053,6 +1095,19 @@ function formatPostRow(array $row, int $currentUserId = 0): array
             'image_path'    => ($row['rp_image_path'] ?? null) !== null ? (string) $row['rp_image_path'] : null,
             'video_path'    => ($row['rp_video_path'] ?? null) !== null ? (string) $row['rp_video_path'] : null,
             'created_at'    => (string) ($row['rp_created_at'] ?? ''),
+        ];
+    }
+
+    $remixOf = null;
+    if ($remixOfId !== null && ($row['rmx_username'] ?? null) !== null) {
+        $remixOf = [
+            'id'            => $remixOfId,
+            'user_id'       => (int) $row['rmx_user_id'],
+            'username'      => (string) $row['rmx_username'],
+            'author_avatar' => ($row['rmx_author_avatar'] ?? null) !== null ? (string) $row['rmx_author_avatar'] : null,
+            'content'       => (string) ($row['rmx_content'] ?? ''),
+            'video_path'    => ($row['rmx_video_path'] ?? null) !== null ? (string) $row['rmx_video_path'] : null,
+            'image_path'    => ($row['rmx_image_path'] ?? null) !== null ? (string) $row['rmx_image_path'] : null,
         ];
     }
 
@@ -1090,6 +1145,9 @@ function formatPostRow(array $row, int $currentUserId = 0): array
         'repost_of_id'       => $repostOfId,
         'repost_of'          => $repostOf,
         'repost_deleted'     => $repostOfId !== null && $repostOf === null,
+        'remix_of_id'        => $remixOfId,
+        'remix_mode'         => $remixMode,
+        'remix_of'           => $remixOf,
         'community_id'       => ($row['community_id'] ?? null) !== null ? (int) $row['community_id'] : null,
         'community_name'     => ($row['community_name'] ?? null) !== null ? (string) $row['community_name'] : null,
         'community_icon'     => ($row['community_icon'] ?? null) !== null ? (string) $row['community_icon'] : null,
@@ -1309,6 +1367,7 @@ function saveUploadedDocument(array $file): array
         'image/jpeg'                                                            => 'jpg',
         'image/png'                                                             => 'png',
         'image/webp'                                                            => 'webp',
+        'image/gif'                                                             => 'gif',
     ];
 
     if (!isset($allowedMimes[$mime]) || in_array($origExt, ['php', 'phtml', 'phar', 'sh', 'js', 'html', 'htm', 'svg'], true)) {
@@ -2295,6 +2354,78 @@ function executeWithSchemaSync(PDO $pdo, callable $fn, string $logPrefix = 'PDO'
         error_log($logPrefix . ' PDO error: ' . $e->getMessage());
         jsonError('Ma\'lumotlar bazasi xatoligi yuz berdi', 500);
     }
+}
+
+function grantReferralBonusIfEligible(PDO $pdo, int $newUserId, string $refCode): ?array
+{
+    $cleanRef = ltrim(trim($refCode), '@');
+    if ($cleanRef === '' || !preg_match('/^[a-zA-Z0-9_]{3,30}$/', $cleanRef)) {
+        return null;
+    }
+    try {
+        $st = $pdo->prepare('SELECT id, username FROM users WHERE username = :u AND is_banned = 0 LIMIT 1');
+        $st->execute([':u' => $cleanRef]);
+        $inviter = $st->fetch();
+        if (!$inviter || (int) $inviter['id'] === $newUserId) {
+            return null;
+        }
+        $inviterId = (int) $inviter['id'];
+        $pdo->prepare('UPDATE users SET referred_by_id = :inv, coins_balance = coins_balance + 20 WHERE id = :me AND referred_by_id IS NULL')
+            ->execute([':inv' => $inviterId, ':me' => $newUserId]);
+        $pdo->prepare('UPDATE users SET coins_balance = coins_balance + 30 WHERE id = :inv')
+            ->execute([':inv' => $inviterId]);
+        createNotification($pdo, $inviterId, $newUserId, 'system', null);
+        return ['inviter_id' => $inviterId, 'inviter_username' => (string) $inviter['username'], 'bonus_coins' => 20, 'inviter_bonus' => 30];
+    } catch (Throwable $e) {
+        error_log('Referral bonus warning: ' . $e->getMessage());
+        return null;
+    }
+}
+
+function applyDiscountCoupon(PDO $pdo, int $creatorId, string $rawCode, string $targetType, int $basePrice): array
+{
+    $code = strtoupper(trim($rawCode));
+    if ($code === '' || $basePrice <= 0) {
+        return ['final_price' => $basePrice, 'discount_amount' => 0, 'coupon_code' => null, 'discount_percent' => 0];
+    }
+
+    $st = $pdo->prepare('SELECT * FROM discount_coupons WHERE code = :c LIMIT 1 FOR UPDATE');
+    $st->execute([':c' => $code]);
+    $coupon = $st->fetch();
+    if (!$coupon || (int) $coupon['is_active'] !== 1) {
+        throw new RuntimeException('Promo-kod topilmadi yoki faol emas');
+    }
+    if ((int) $coupon['creator_id'] !== $creatorId) {
+        throw new RuntimeException('Bu promo-kod ushbu sotuvchi / tashkilotchi uchun amal qilmaydi');
+    }
+    if ($coupon['target_type'] !== 'all' && $coupon['target_type'] !== $targetType) {
+        throw new RuntimeException('Promo-kod ushbu bo\'lim uchun emas');
+    }
+    if ($coupon['expires_at'] !== null && strtotime((string) $coupon['expires_at']) < time()) {
+        throw new RuntimeException('Promo-kod muddati tugagan');
+    }
+    $maxUses  = (int) $coupon['max_uses'];
+    $usedCnt  = (int) $coupon['used_count'];
+    if ($maxUses > 0 && $usedCnt >= $maxUses) {
+        throw new RuntimeException('Promo-kod ishlatish limiti tugagan');
+    }
+
+    $pct = max(1, min(80, (int) $coupon['discount_percent']));
+    $discount = (int) floor($basePrice * $pct / 100);
+    if ($discount >= $basePrice) {
+        $discount = max(0, $basePrice - 1);
+    }
+    $finalPrice = max(1, $basePrice - $discount);
+
+    $pdo->prepare('UPDATE discount_coupons SET used_count = used_count + 1 WHERE id = :id')
+        ->execute([':id' => (int) $coupon['id']]);
+
+    return [
+        'final_price'      => $finalPrice,
+        'discount_amount'  => $discount,
+        'coupon_code'      => $code,
+        'discount_percent' => $pct,
+    ];
 }
 
 require_once __DIR__ . '/payments_lib.php';

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0B0E14">
+    <title>Milo Jobs — Vakansiyalar va Frilans</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css?v=58">
+</head>
+<body data-page="jobs" class="has-mobile-bottom-nav">
+    <header class="topbar">
+        <div class="container container-wide topbar-inner">
+            <a href="index.html" class="topbar-brand">
+                <span class="brand-logo small"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17V7.4c0-.9.7-1.6 1.6-1.6.5 0 1 .2 1.3.7L12 12l4.1-5.5c.3-.5.8-.7 1.3-.7.9 0 1.6.7 1.6 1.6V17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span class="brand-text">Milo</span>
+            </a>
+            <div class="topbar-actions">
+                <a href="messages.html" id="dmNavLink" class="btn btn-ghost btn-sm icon-btn" aria-label="Xabarlar" title="Xabarlar">
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                </a>
+                <a href="admin.html" id="adminLink" class="btn btn-ghost btn-sm admin-nav-pill hidden" title="Admin panel"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin</span></a>
+                <button type="button" id="walletNavBtn" class="btn btn-ghost btn-sm wallet-pill-btn" title="Hamyon"><svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h4"/></svg><span>0 so'm</span></button>
+                <select id="langSelect" class="lang-select" aria-label="Til">
+                    <option value="uz">UZ — O'zbek</option>
+                    <option value="ru">RU — Русский</option>
+                    <option value="en">EN — English</option>
+                </select>
+                <button type="button" id="themeToggleBtn" class="btn btn-ghost btn-sm icon-btn" aria-label="Mavzu"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+                <a href="profile.html" id="currentUserLink" class="user-badge">@profil</a>
+                <button type="button" id="logoutBtn" class="btn btn-ghost btn-sm" data-i18n="nav_logout">Chiqish</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container container-wide app-shell">
+        <aside class="nav-rail" aria-label="Asosiy navigatsiya">
+            <nav class="card nav-rail-card">
+                <a href="index.html" class="nav-rail-link"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg><span class="nav-label">Lenta</span></a>
+                <a href="reels.html" class="nav-rail-link"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4"/><line x1="2" y1="8" x2="22" y2="8"/><polygon points="10 12 16 15 10 18 10 12"/></svg><span class="nav-label">Reels</span></a>
+                <a href="market.html" class="nav-rail-link"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg><span class="nav-label">Market</span></a>
+                <a href="events.html" class="nav-rail-link"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/></svg><span class="nav-label">Tadbirlar</span></a>
+                <a href="jobs.html" class="nav-rail-link active"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg><span class="nav-label">Ishlar</span></a>
+                <a href="clubs.html" class="nav-rail-link"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V10"/><path d="M19 21V10"/><polygon points="12 3 2 9 22 9"/></svg><span class="nav-label">Klublar</span></a>
+                <a href="live.html" class="nav-rail-link"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span class="nav-label">Live</span></a>
+                <a href="messages.html" class="nav-rail-link"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="nav-label">Xabarlar</span></a>
+            </nav>
+        </aside>
+
+        <div class="shell-content">
+            <section class="card profile-card">
+                <div class="dropdown-header">
+                    <div>
+                        <h1 class="section-title" style="margin:0;">Milo Jobs — Vakansiyalar va Frilans</h1>
+                        <p class="muted" style="font-size:0.85rem; margin:4px 0 0;">Ish e'lonlari, loyiha buyurtmalari va tezkor ariza topshirish.</p>
+                    </div>
+                    <button type="button" id="toggleCreateJobBtn" class="btn btn-primary btn-xs">+ E'lon berish</button>
+                </div>
+
+                <div class="feed-tabs" style="margin-top:12px;">
+                    <button type="button" class="feed-tab-btn active" data-job-tab="all">Barchasi</button>
+                    <button type="button" class="feed-tab-btn" data-job-tab="vacancy">Vakansiyalar</button>
+                    <button type="button" class="feed-tab-btn" data-job-tab="freelance">Frilans buyurtmalar</button>
+                    <button type="button" class="feed-tab-btn" data-job-tab="my">Mening e'lonlarim</button>
+                </div>
+
+                <div style="display:flex; gap:8px; margin-top:10px;">
+                    <input type="search" id="jobsSearchInput" placeholder="Lavozim, kompaniya yoki ko'nikma qidirish..." style="flex:1;">
+                    <button type="button" id="jobsSearchBtn" class="btn btn-secondary btn-sm">Qidirish</button>
+                </div>
+
+                <form id="createJobForm" class="verify-box hidden" style="margin-top:12px;">
+                    <div class="schedule-row" style="margin-top:0;">
+                        <select id="jobTypeSelect" class="lang-select" style="flex:1;">
+                            <option value="vacancy">Doimiy Vakansiya</option>
+                            <option value="freelance">Frilans buyurtma</option>
+                        </select>
+                        <input type="text" id="jobCompanyInput" maxlength="100" placeholder="Kompaniya / Loyiha nomi" style="flex:1;">
+                    </div>
+                    <input type="text" id="jobTitleInput" maxlength="140" placeholder="Lavozim yoki buyurtma nomi (masalan: PHP / Android dasturchi)" required>
+                    <textarea id="jobDescInput" rows="3" maxlength="4000" placeholder="Talablar, vazifalar va shartlar..." required></textarea>
+                    <div class="schedule-row" style="margin-top:0;">
+                        <input type="text" id="jobBudgetInput" maxlength="100" placeholder="Maosh / Byudjet (masalan: $500 - $1200)" style="flex:1;">
+                        <input type="text" id="jobLocationInput" maxlength="120" placeholder="Shahar / Masofaviy" style="flex:1;">
+                    </div>
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.84rem;"><input type="checkbox" id="jobRemoteCheck" checked> Masofaviy ishlash mumkin (Remote)</label>
+                    <button type="submit" class="btn btn-primary btn-sm">E'lonni joylash</button>
+                </form>
+
+                <div id="jobsList" class="admin-list" style="margin-top:14px;"></div>
+            </section>
+        </div>
+    </main>
+
+    <div id="jobModal" class="modal-backdrop hidden">
+        <div class="card modal-box" style="max-width:460px;">
+            <div class="dropdown-header" style="margin-bottom:10px;">
+                <strong id="jobModalTitle">Ariza topshirish</strong>
+                <button type="button" id="closeJobModalBtn" class="btn btn-ghost btn-xs">&times;</button>
+            </div>
+            <div id="jobModalBody"></div>
+        </div>
+    </div>
+
+    <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Mobil navigatsiya">
+        <a href="index.html" class="mobile-bottom-item"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg><span>Lenta</span></a>
+        <a href="market.html" class="mobile-bottom-item"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/></svg><span>Market</span></a>
+        <a href="jobs.html" class="mobile-bottom-item active"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/></svg><span>Ishlar</span></a>
+        <a href="messages.html" class="mobile-bottom-item"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span id="mobileNavDmBadge" class="mobile-bottom-badge hidden">0</span><span>Xabarlar</span></a>
+        <a href="profile.html" class="mobile-bottom-item"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Profil</span></a>
+    </nav>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="i18n.js?v=58"></script>
+    <script src="subtext_v7.js?v=58"></script>
+    <script src="payments_v9.js?v=58"></script>
+    <script src="app.js?v=58"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'milo-shell-v48-mega';
+const CACHE_NAME = 'milo-shell-v58-gif-support';
 const SHELL_ASSETS = [
     './',
     './login.html',
@@ -6,6 +6,9 @@ const SHELL_ASSETS = [
     './reels.html',
     './watch.html',
     './leaderboard.html',
+    './market.html',
+    './events.html',
+    './jobs.html',
     './profile.html',
     './messages.html',
     './groups.html',

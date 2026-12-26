@@ -83,6 +83,7 @@ import uz.socialmvp.app.ui.spaces.SpacesActivity
 import uz.socialmvp.app.ui.watch.WatchPartyActivity
 import uz.socialmvp.app.util.QrBitmapHelper
 import uz.socialmvp.app.util.Strings
+import uz.socialmvp.app.util.UploadHelper
 import java.io.File
 
 class FeedActivity : AppCompatActivity() {
@@ -121,6 +122,15 @@ class FeedActivity : AppCompatActivity() {
     private var pendingStoryImageMime: String? = null
     private var pendingStoryImageLabel: TextView? = null
     private var refreshShopOnResume: Boolean = false
+    private var pendingRemixPost: Post? = null
+    private var pendingRemixMode: String = "duet"
+
+    private val feedRemixVideoPicker =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+            val src = pendingRemixPost ?: return@registerForActivityResult
+            pendingRemixPost = null
+            if (uri != null) promptAndUploadFeedRemix(src, pendingRemixMode, uri)
+        }
 
     private val lockSetupLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { _ -> }
@@ -129,7 +139,12 @@ class FeedActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
             if (uri != null) {
                 val mime = contentResolver.getType(uri) ?: "image/jpeg"
-                val ext = if (mime == "image/png") "png" else if (mime == "image/webp") "webp" else "jpg"
+                val ext = when (mime) {
+                    "image/gif" -> "gif"
+                    "image/png" -> "png"
+                    "image/webp" -> "webp"
+                    else -> "jpg"
+                }
                 val temp = File(cacheDir, "story_${System.currentTimeMillis()}.$ext")
                 contentResolver.openInputStream(uri)?.use { input ->
                     temp.outputStream().use { out -> input.copyTo(out) }
@@ -274,7 +289,8 @@ class FeedActivity : AppCompatActivity() {
             },
             onClubClick = { _ -> startActivity(Intent(this, ClubsActivity::class.java)) },
             onDonateClick = { post -> showDonatePostDialog(post) },
-            onPaidUnlockClick = { post -> showUnlockPaidPostDialog(post) }
+            onPaidUnlockClick = { post -> showUnlockPaidPostDialog(post) },
+            onRemixClick = { post -> showFeedRemixSheet(post) }
         )
 
         val layoutManager = LinearLayoutManager(this)
@@ -603,6 +619,15 @@ class FeedActivity : AppCompatActivity() {
                 SheetAction("🏆", "Reyting va Leaderboard", "Top karma, PvP g'oliblari va mualliflar") {
                     startActivity(Intent(this, LeaderboardActivity::class.java))
                 },
+                SheetAction("🛒", "Milo Market (Bozor)", "Mahsulotlar, raqamli fayllar va Escrow xarid") {
+                    startActivity(Intent(this, uz.socialmvp.app.ui.market.MarketActivity::class.java))
+                },
+                SheetAction("🎟", "Tadbirlar va QR Chiptalar", "Offline/Online uchrashuvlar va QR check-in") {
+                    startActivity(Intent(this, uz.socialmvp.app.ui.events.EventsActivity::class.java))
+                },
+                SheetAction("💼", "Milo Jobs (Ish va Frilans)", "Vakansiyalar, buyurtmalar va CV arizalar") {
+                    startActivity(Intent(this, uz.socialmvp.app.ui.jobs.JobsActivity::class.java))
+                },
                 SheetAction("🔥", "Trendlar va Tavsiyalar", "Ommabop #hashtaglar va mualliflar") { showDiscoverDialog() },
                 SheetAction("👥", "Guruhlar va Kanallar", "Muloqot guruhlari va ommaviy kanallar") {
                     startActivity(Intent(this, GroupsActivity::class.java))
@@ -817,11 +842,12 @@ class FeedActivity : AppCompatActivity() {
         selectedImages.clear()
         for ((idx, uri) in uris.withIndex()) {
             val mime = contentResolver.getType(uri) ?: "image/jpeg"
-            if (mime !in listOf("image/jpeg", "image/png", "image/webp")) {
-                Toast.makeText(this, "Faqat JPG, PNG yoki WEBP tanlang", Toast.LENGTH_SHORT).show()
+            if (mime !in listOf("image/jpeg", "image/png", "image/webp", "image/gif")) {
+                Toast.makeText(this, "Faqat JPG, PNG, WEBP yoki GIF tanlang", Toast.LENGTH_SHORT).show()
                 continue
             }
             val ext = when (mime) {
+                "image/gif" -> "gif"
                 "image/png" -> "png"
                 "image/webp" -> "webp"
                 else -> "jpg"
@@ -1839,6 +1865,53 @@ class FeedActivity : AppCompatActivity() {
                 Toast.makeText(this@FeedActivity, it.localizedMessage ?: "Xatolik", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    private fun showFeedRemixSheet(post: Post) {
+        showModernBottomSheet(
+            title = "🎬 @${post.username} bilan Duet / Stitch",
+            subtitle = "Javob videosini galereyadan tanlang",
+            actions = listOf(
+                SheetAction("🎬", "Duet video", "Asl video bilan yonma-yon javob") {
+                    pendingRemixPost = post
+                    pendingRemixMode = "duet"
+                    (application as? MiloApplication)?.suppressNextLockOnce()
+                    feedRemixVideoPicker.launch("video/*")
+                },
+                SheetAction("✂️", "Stitch video", "Videoning davomini yozish") {
+                    pendingRemixPost = post
+                    pendingRemixMode = "stitch"
+                    (application as? MiloApplication)?.suppressNextLockOnce()
+                    feedRemixVideoPicker.launch("video/*")
+                }
+            )
+        )
+    }
+
+    private fun promptAndUploadFeedRemix(src: Post, mode: String, uri: Uri) {
+        val et = EditText(this).apply {
+            hint = "Izoh yozing..."
+            setText(if (mode == "stitch") "✂️ @${src.username} bilan Stitch" else "🎬 @${src.username} bilan Duet")
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (mode == "stitch") "✂️ Stitch joylash" else "🎬 Duet joylash")
+            .setView(et)
+            .setPositiveButton("Ulashish") { _, _ ->
+                val temp = UploadHelper.copyUriToCacheFile(this, uri, "feed_rx", 40L * 1024L * 1024L)
+                if (temp == null) {
+                    Toast.makeText(this, "Video 40 MB dan oshmasligi kerak", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                viewModel.createPost(
+                    content = et.text.toString().trim(),
+                    videoFile = temp.first,
+                    videoMime = temp.second,
+                    remixOfId = src.id,
+                    remixMode = mode
+                )
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
     }
 
     override fun onDestroy() {

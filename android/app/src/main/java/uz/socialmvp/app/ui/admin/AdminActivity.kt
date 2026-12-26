@@ -37,6 +37,7 @@ import uz.socialmvp.app.data.model.AdminPromoDto
 import uz.socialmvp.app.data.model.AdminPromoIdRequest
 import uz.socialmvp.app.data.model.AdminReportDto
 import uz.socialmvp.app.data.model.AdminResetPasswordRequest
+import uz.socialmvp.app.data.model.AdminReviewVerificationRequest
 import uz.socialmvp.app.data.model.AdminSaveSettingsRequest
 import uz.socialmvp.app.data.model.AdminSettingsMapDto
 import uz.socialmvp.app.data.model.AdminSpaceDto
@@ -161,15 +162,53 @@ class AdminActivity : AppCompatActivity() {
                     }
                     "users" -> {
                         val res = api.getAdminUsers(q = q)
-                        val rows = res.users.map { u ->
+                        val rows = mutableListOf<AdminDisplayItem>()
+                        runCatching { api.getAdminVerificationRequests(status = "pending") }.getOrNull()?.requests?.forEach { vr ->
+                            rows.add(
+                                AdminDisplayItem(
+                                    title = "✓ Verifikatsiya arizasi: @${vr.username} (${vr.fullName})",
+                                    subtitle = "[${vr.category}] ${vr.reason} • Obunachilar: ${vr.followersCount}",
+                                    onClick = {
+                                        AlertDialog.Builder(this@AdminActivity)
+                                            .setTitle("✓ @${vr.username} Verifikatsiya")
+                                            .setMessage("${vr.fullName} [${vr.category}]\n\n${vr.reason}\n${vr.socialLink ?: ""}")
+                                            .setPositiveButton("✓ Tasdiqlash") { _, _ ->
+                                                lifecycleScope.launch {
+                                                    runCatching {
+                                                        api.reviewAdminVerification(request = AdminReviewVerificationRequest(vr.id, "approve"))
+                                                    }.onSuccess { r ->
+                                                        Toast.makeText(this@AdminActivity, r.message ?: "Tasdiqlandi", Toast.LENGTH_SHORT).show()
+                                                        reloadActiveTab()
+                                                    }
+                                                }
+                                            }
+                                            .setNegativeButton("Rad etish") { _, _ ->
+                                                lifecycleScope.launch {
+                                                    runCatching {
+                                                        api.reviewAdminVerification(request = AdminReviewVerificationRequest(vr.id, "reject"))
+                                                    }.onSuccess { r ->
+                                                        Toast.makeText(this@AdminActivity, r.message ?: "Rad etildi", Toast.LENGTH_SHORT).show()
+                                                        reloadActiveTab()
+                                                    }
+                                                }
+                                            }
+                                            .setNeutralButton("Bekor", null)
+                                            .show()
+                                    }
+                                )
+                            )
+                        }
+                        res.users.forEach { u ->
                             val vTag = if (u.emailVerified || u.phoneVerified) " ✓" else ""
                             val rTag = if (u.role == "admin") "🛡 Yagona Admin" else "user"
                             val bTag = if (u.isBanned) " [BAN]" else ""
                             val contact = listOfNotNull(u.email, u.phone).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "-" }
-                            AdminDisplayItem(
-                                title = "@${u.username}$vTag ($rTag)$bTag",
-                                subtitle = "$contact • 💳 ${u.walletBalanceUzs} so'm • 🪙 ${u.coinsBalance} • ⭐ ${u.karmaPoints}",
-                                onClick = { showUserActionsDialog(u) }
+                            rows.add(
+                                AdminDisplayItem(
+                                    title = "@${u.username}$vTag ($rTag)$bTag",
+                                    subtitle = "$contact • 💳 ${u.walletBalanceUzs} so'm • 🪙 ${u.coinsBalance} • ⭐ ${u.karmaPoints}",
+                                    onClick = { showUserActionsDialog(u) }
+                                )
                             )
                         }
                         adapter.submit(rows)

@@ -235,6 +235,14 @@ function handleCreatePost(PDO $pdo, array $input): never
 
     $content     = trim((string) ($input['content'] ?? ''));
     $repostOfId  = (int) ($input['repost_of_id'] ?? 0);
+    $remixOfId   = (int) ($input['remix_of_id'] ?? 0);
+    $remixMode   = strtolower(trim((string) ($input['remix_mode'] ?? 'none')));
+    if ($remixOfId > 0 && !in_array($remixMode, ['duet', 'stitch'], true)) {
+        $remixMode = 'duet';
+    }
+    if ($remixOfId <= 0) {
+        $remixMode = 'none';
+    }
     $communityId = (int) ($input['community_id'] ?? 0);
 
     if (mb_strlen($content, 'UTF-8') > 2000) {
@@ -277,6 +285,24 @@ function handleCreatePost(PDO $pdo, array $input): never
     $hasVideo = isset($_FILES['video'])
         && is_array($_FILES['video'])
         && (int) ($_FILES['video']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+
+    if ($remixOfId > 0) {
+        $rxStmt = $pdo->prepare('SELECT id, user_id, price_uzs, video_path FROM posts WHERE id = :id LIMIT 1');
+        $rxStmt->execute([':id' => $remixOfId]);
+        $rxOrig = $rxStmt->fetch();
+        if (!$rxOrig) {
+            jsonError('Duet/Stitch uchun asl video post topilmadi', 404);
+        }
+        if ((int) ($rxOrig['price_uzs'] ?? 0) > 0) {
+            jsonError('Pullik postdan Duet/Stitch qilib bo\'lmaydi', 403);
+        }
+        if (isBlockedBetween($pdo, (int) $user['id'], (int) $rxOrig['user_id'])) {
+            jsonError('Bu post bilan Duet/Stitch qilib bo\'lmaydi', 403);
+        }
+        if (!$hasVideo) {
+            jsonError('Duet/Stitch uchun javob videosini yuklang', 422);
+        }
+    }
     $hasAudio = isset($_FILES['audio'])
         && is_array($_FILES['audio'])
         && (int) ($_FILES['audio']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
@@ -484,14 +510,14 @@ function handleCreatePost(PDO $pdo, array $input): never
 
         $stmt = $pdo->prepare(
             'INSERT INTO posts (
-                user_id, content, image_path, video_path, audio_path, repost_of_id, community_id,
+                user_id, content, image_path, video_path, audio_path, repost_of_id, remix_of_id, remix_mode, community_id,
                 thread_order, status, scheduled_at, expires_at, max_views, link_preview_json,
                 unlock_question, unlock_answer_hash, unlock_secret_text,
                 price_uzs, teaser_text, goal_title, goal_target_uzs,
                 visibility, quiz_question, quiz_options_json, quiz_answer_idx, quiz_reward_coins
              )
              VALUES (
-                :user_id, :content, :image_path, :video_path, :audio_path, :repost_of_id, :comm_id,
+                :user_id, :content, :image_path, :video_path, :audio_path, :repost_of_id, :remix_of_id, :remix_mode, :comm_id,
                 1, :status, :sched, :exp, :maxv, :lp, :uq, :uah, :ust,
                 :price_uzs, :teaser_text, :goal_title, :goal_target_uzs,
                 :visibility, :quiz_q, :quiz_opts, :quiz_ans, :quiz_coins
@@ -504,6 +530,8 @@ function handleCreatePost(PDO $pdo, array $input): never
             ':video_path'      => $videoPath,
             ':audio_path'      => $audioPath,
             ':repost_of_id'    => $repostOfId > 0 ? $repostOfId : null,
+            ':remix_of_id'     => $remixOfId > 0 ? $remixOfId : null,
+            ':remix_mode'      => $remixMode,
             ':comm_id'         => $communityId > 0 ? $communityId : null,
             ':status'          => $status,
             ':sched'           => $scheduledSql,

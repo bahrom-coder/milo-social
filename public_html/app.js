@@ -10,7 +10,7 @@ const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 const MAX_DOC_BYTES = 10 * 1024 * 1024;
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/webm'];
 const POST_REACTIONS = [
     { key: 'like', emoji: '👍' },
@@ -59,6 +59,9 @@ function applyFeatureVisibilityToChrome() {
         ['a[href="clubs.html"]', 'clubs_enabled'],
         ['a[href="spaces.html"]', 'spaces_enabled'],
         ['a[href="live.html"]', 'live_enabled'],
+        ['a[href="market.html"]', 'market_enabled'],
+        ['a[href="events.html"]', 'events_enabled'],
+        ['a[href="jobs.html"]', 'jobs_enabled'],
     ];
     linkFlagRules.forEach(([sel, flag]) => {
         const enabled = isFeatureOn(flag);
@@ -133,6 +136,12 @@ document.addEventListener('DOMContentLoaded', () => {
         initCallPage();
     } else if (page === 'live') {
         initLivePage();
+    } else if (page === 'market') {
+        initMarketPage();
+    } else if (page === 'events') {
+        initEventsPage();
+    } else if (page === 'jobs') {
+        initJobsPage();
     }
 });
 
@@ -1335,6 +1344,9 @@ function setupUserProfileMenu(meUser) {
     panel.appendChild(makeMenuLink('user', 'Profilim', 'profile.html'));
     if (isFeatureOn('reels_enabled')) panel.appendChild(makeMenuLink('video', 'Reels', 'reels.html'));
     if (isFeatureOn('watch_party_enabled')) panel.appendChild(makeMenuLink('screen', 'Watch Party', 'watch.html'));
+    if (isFeatureOn('market_enabled')) panel.appendChild(makeMenuLink('wallet', 'Milo Market', 'market.html'));
+    if (isFeatureOn('events_enabled')) panel.appendChild(makeMenuLink('calendar', 'Tadbirlar (QR)', 'events.html'));
+    if (isFeatureOn('jobs_enabled')) panel.appendChild(makeMenuLink('note', 'Milo Jobs (Ishlar)', 'jobs.html'));
     if (isFeatureOn('leaderboard_enabled')) panel.appendChild(makeMenuLink('trophy', 'TOP Reyting', 'leaderboard.html'));
     if (isFeatureOn('clubs_enabled')) panel.appendChild(makeMenuLink('users', 'Klublar', 'clubs.html'));
     if (isFeatureOn('spaces_enabled')) panel.appendChild(makeMenuLink('mic', 'Audio Xonalar', 'spaces.html'));
@@ -1773,6 +1785,30 @@ async function initLoginPage() {
         });
     });
 
+    document.querySelectorAll('.pw-toggle-btn[data-pw-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const target = document.getElementById(btn.dataset.pwTarget || '');
+            if (!target) return;
+            const show = target.type === 'password';
+            target.type = show ? 'text' : 'password';
+            btn.setAttribute('aria-pressed', String(show));
+        });
+    });
+
+    const loginParams = new URLSearchParams(window.location.search);
+    const refParam = (loginParams.get('ref') || '').trim().replace(/^@+/, '');
+    if (refParam) {
+        const refInp = document.getElementById('regReferralCode');
+        const refBanner = document.getElementById('refCodeBanner');
+        const refName = document.getElementById('refInviterName');
+        if (refInp) refInp.value = refParam;
+        if (refName) refName.textContent = `@${refParam}`;
+        if (refBanner) refBanner.classList.remove('hidden');
+        document.querySelector('.tab-btn[data-tab="register"]')?.click();
+    } else if (loginParams.get('tab') === 'register') {
+        document.querySelector('.tab-btn[data-tab="register"]')?.click();
+    }
+
     apiFetch('auth.php?action=config')
         .then((cfg) => {
             if (cfg && cfg.app_name) {
@@ -1792,20 +1828,41 @@ async function initLoginPage() {
                 showAlert('Yangi ro\'yxatdan o\'tish administrator tomonidan vaqtincha o\'chirilgan');
             }
             smsRequiredOnRegister = Boolean(cfg && cfg.sms_required_on_register);
+            const loginMethodRow = document.getElementById('loginMethodRow');
+            const sendRegSmsBtnEl = document.getElementById('sendRegSmsBtn');
+            const regSmsFieldEl = document.getElementById('regSmsCodeField');
+            if (loginMethodRow) {
+                loginMethodRow.classList.toggle('hidden', !smsRequiredOnRegister);
+            }
+            if (!smsRequiredOnRegister && loginChannel === 'sms') {
+                loginChannel = 'password';
+                if (loginPassFields) loginPassFields.classList.remove('hidden');
+                if (loginSmsFields) loginSmsFields.classList.add('hidden');
+                if (loginModePassBtn) loginModePassBtn.classList.add('active');
+                if (loginModeSmsBtn) loginModeSmsBtn.classList.remove('active');
+            }
+            if (regModeBtnPhone) {
+                const svgEl = regModeBtnPhone.querySelector('svg');
+                regModeBtnPhone.textContent = smsRequiredOnRegister ? ' Telefon (SMS)' : ' Telefon raqami';
+                if (svgEl) regModeBtnPhone.prepend(svgEl);
+            }
+            if (sendRegSmsBtnEl) {
+                sendRegSmsBtnEl.classList.toggle('hidden', !smsRequiredOnRegister);
+            }
+            if (regSmsFieldEl) {
+                regSmsFieldEl.classList.toggle('hidden', !smsRequiredOnRegister);
+            }
+            if (!smsRequiredOnRegister && regSmsInputEl) {
+                regSmsInputEl.value = '';
+            }
             if (regSmsLabel) {
-                regSmsLabel.textContent = smsRequiredOnRegister
-                    ? 'SMS tasdiqlash kodi'
-                    : 'SMS tasdiqlash kodi (ixtiyoriy)';
+                regSmsLabel.textContent = 'SMS tasdiqlash kodi';
             }
             if (regSmsInputEl) {
-                regSmsInputEl.placeholder = smsRequiredOnRegister
-                    ? 'SMS dan kelgan 6 xonali kod'
-                    : 'API-siz bo\'sh qoldirish mumkin';
+                regSmsInputEl.placeholder = 'SMS dan kelgan 6 xonali kod';
             }
             if (regSmsHintEl) {
-                regSmsHintEl.textContent = smsRequiredOnRegister
-                    ? 'Tasdiqlash uchun 6 xonali SMS kodini kiriting'
-                    : 'API-siz rejim: kod kiritmasdan yoki Virtual SMS kod bilan ro\'yxatdan o\'ting';
+                regSmsHintEl.textContent = 'Tasdiqlash uchun 6 xonali SMS kodini kiriting';
             }
         })
         .catch(() => {});
@@ -2081,6 +2138,7 @@ async function initLoginPage() {
         const registerBtn = document.getElementById('registerBtn');
         const username = document.getElementById('regUsername').value.trim();
         const password = document.getElementById('regPassword').value;
+        const referralCode = (document.getElementById('regReferralCode')?.value || '').trim().replace(/^@+/, '');
 
         if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
             showAlert('Username 3-30 belgi, faqat harf, raqam va _ bo\'lishi kerak');
@@ -2107,7 +2165,7 @@ async function initLoginPage() {
             try {
                 const data = await apiFetch('auth.php?action=register_phone', {
                     method: 'POST',
-                    body: JSON.stringify({ username, phone, sms_code: smsCode, password }),
+                    body: JSON.stringify({ username, phone, sms_code: smsCode, password, referral_code: referralCode }),
                 });
                 saveSession(data.token, data.user);
                 window.location.replace('index.html');
@@ -2132,7 +2190,7 @@ async function initLoginPage() {
         try {
             const data = await apiFetch('auth.php?action=register', {
                 method: 'POST',
-                body: JSON.stringify({ username, email, password }),
+                body: JSON.stringify({ username, email, password, referral_code: referralCode }),
             });
             saveSession(data.token, data.user);
             window.location.replace('index.html');
@@ -2188,6 +2246,16 @@ async function initFeedPage() {
     });
 
     await Promise.all([storiesEnabled ? loadStories() : Promise.resolve(), loadDiscover(), loadPosts(true)]);
+
+    const scrollTopBtn = document.getElementById('scrollTopFab');
+    if (scrollTopBtn) {
+        window.addEventListener('scroll', () => {
+            scrollTopBtn.classList.toggle('hidden', window.scrollY < 420);
+        }, { passive: true });
+        scrollTopBtn.addEventListener('click', () => {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    }
 }
 
 function initStories() {
@@ -2342,7 +2410,7 @@ function initStories() {
             const f = imageInput.files[0];
             if (!f) return;
             if (!ALLOWED_IMAGE_TYPES.includes(f.type) || f.size > MAX_IMAGE_BYTES) {
-                showToast('Story rasmi JPG/PNG/WEBP va max 3 MB bo\'lishi kerak');
+                showToast('Story rasmi JPG/PNG/WEBP/GIF va max 3 MB bo\'lishi kerak');
                 imageInput.value = '';
                 return;
             }
@@ -2477,7 +2545,7 @@ function initStories() {
             return;
         }
         if (uploadFile && (!ALLOWED_IMAGE_TYPES.includes(uploadFile.type) || uploadFile.size > MAX_IMAGE_BYTES)) {
-            showToast('Story rasmi JPG/PNG/WEBP va max 3 MB bo\'lishi kerak');
+            showToast('Story rasmi JPG/PNG/WEBP/GIF va max 3 MB bo\'lishi kerak');
             return;
         }
         if (!uploadFile && !vidFile && activeBgGrad) {
@@ -3371,7 +3439,7 @@ function setupComposer() {
 
         for (const file of files) {
             if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-                showToast('Faqat JPG, PNG yoki WEBP rasm tanlang');
+                showToast('Faqat JPG, PNG, WEBP yoki GIF rasm tanlang');
                 clearImageSelection();
                 return;
             }
@@ -3722,11 +3790,39 @@ async function initProfilePage() {
     const me = await initAuthenticatedShell();
     if (!me) return;
 
+    try {
+        const cfg = await apiFetch('auth.php?action=config');
+        window.__miloAuthConfig = cfg || {};
+    } catch {
+        window.__miloAuthConfig = {};
+    }
+
+    const profMoreBtn = document.getElementById('profileMoreBtn');
+    const profMoreMenu = document.getElementById('profileMoreMenu');
+    if (profMoreBtn && profMoreMenu && !profMoreBtn.dataset.bound) {
+        profMoreBtn.dataset.bound = '1';
+        profMoreBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            profMoreMenu.classList.toggle('hidden');
+        });
+        profMoreMenu.addEventListener('click', (ev) => {
+            if (ev.target.closest('button, a')) {
+                profMoreMenu.classList.add('hidden');
+            }
+        });
+        document.addEventListener('click', (ev) => {
+            if (!ev.target.closest('.profile-more-wrap')) {
+                profMoreMenu.classList.add('hidden');
+            }
+        });
+    }
+
     const params = new URLSearchParams(window.location.search);
     const qUserId = params.get('user_id');
     const qUsername = params.get('username');
 
     state.profileTab = 'posts';
+    state.savedCollection = '';
     state.profileQuery = qUserId
         ? `user_id=${encodeURIComponent(qUserId)}`
         : (qUsername ? `username=${encodeURIComponent(qUsername)}` : '');
@@ -3734,6 +3830,7 @@ async function initProfilePage() {
     document.querySelectorAll('#profileTabs [data-profile-tab]').forEach((btn) => {
         btn.addEventListener('click', () => {
             state.profileTab = btn.dataset.profileTab || 'posts';
+            if (state.profileTab !== 'saved') state.savedCollection = '';
             document.querySelectorAll('#profileTabs [data-profile-tab]').forEach((b) => {
                 b.classList.toggle('active', b === btn);
             });
@@ -3767,11 +3864,39 @@ async function loadProfileData(reset = false) {
 
     try {
         const prefix = state.profileQuery ? `${state.profileQuery}&` : '';
-        const res = await apiFetch(`profile.php?${prefix}tab=${encodeURIComponent(state.profileTab || 'posts')}&limit=${PAGE_LIMIT}&offset=${state.offset}`);
+        const colParam = state.profileTab === 'saved' && state.savedCollection
+            ? `&collection=${encodeURIComponent(state.savedCollection)}`
+            : '';
+        const res = await apiFetch(`profile.php?${prefix}tab=${encodeURIComponent(state.profileTab || 'posts')}${colParam}&limit=${PAGE_LIMIT}&offset=${state.offset}`);
 
         if (reset) {
             renderProfileHeader(res.user, res.stats);
             loadProfileHighlights(res.user.id);
+        }
+
+        const bmBar = document.getElementById('bookmarkCollectionsBar');
+        if (bmBar) {
+            if (state.profileTab === 'saved' && res.stats && res.stats.is_self) {
+                const cols = Array.isArray(res.bookmark_collections) ? res.bookmark_collections : [];
+                bmBar.classList.remove('hidden');
+                bmBar.textContent = '';
+                const addPill = (label, val) => {
+                    const pill = document.createElement('button');
+                    pill.type = 'button';
+                    pill.className = `bm-col-pill${(state.savedCollection || '') === val ? ' active' : ''}`;
+                    pill.textContent = label;
+                    pill.onclick = () => {
+                        state.savedCollection = val;
+                        loadProfileData(true);
+                    };
+                    bmBar.appendChild(pill);
+                };
+                addPill('Barchasi', '');
+                cols.forEach((c) => addPill(`📁 ${c.name} (${c.count})`, c.name));
+            } else {
+                bmBar.classList.add('hidden');
+                bmBar.textContent = '';
+            }
         }
 
         if (res.stats && res.stats.can_view_posts === false) {
@@ -3961,6 +4086,22 @@ function renderProfileHeader(user, stats) {
             profShopBtn.classList.remove('hidden');
             profShopBtn.onclick = () => openCoinShopModal();
         }
+        const reqVerifBtn = document.getElementById('requestVerifyBtn');
+        if (reqVerifBtn) {
+            if (user.email_verified || user.verification_status === 'verified') {
+                reqVerifBtn.classList.add('hidden');
+            } else if (user.verification_status === 'pending') {
+                reqVerifBtn.classList.remove('hidden');
+                reqVerifBtn.textContent = '⏳ Ariza ko\'rib chiqilmoqda';
+                reqVerifBtn.onclick = () => showToast('Verifikatsiya arizangiz moderatorlar tomonidan ko\'rib chiqilmoqda');
+            } else {
+                reqVerifBtn.classList.remove('hidden');
+                reqVerifBtn.textContent = user.verification_status === 'rejected'
+                    ? '✓ Ko\'k belgi (Qayta yuborish)'
+                    : '✓ Ko\'k belgi so\'rash';
+                reqVerifBtn.onclick = () => openVerificationRequestModal(user);
+            }
+        }
         followBtn.classList.add('hidden');
         msgBtn.classList.add('hidden');
         if (callAudioBtn) callAudioBtn.classList.add('hidden');
@@ -4093,9 +4234,11 @@ function renderProfileHeader(user, stats) {
         }
 
         const verifyPhoneBox = document.getElementById('verifyPhoneBox');
+        const smsVerifyEnabled = Boolean(window.__miloAuthConfig && window.__miloAuthConfig.sms_required_on_register);
         if (verifyPhoneBox) {
-            verifyPhoneBox.classList.toggle('hidden', Boolean(user.phone_verified));
-            if (!user.phone_verified) {
+            const showPhoneVerify = smsVerifyEnabled && !user.phone_verified;
+            verifyPhoneBox.classList.toggle('hidden', !showPhoneVerify);
+            if (showPhoneVerify) {
                 setupPhoneVerification(user.phone);
             }
         }
@@ -4180,7 +4323,7 @@ function renderProfileHeader(user, stats) {
 
             for (const f of [avatarFile, coverFile].filter(Boolean)) {
                 if (!ALLOWED_IMAGE_TYPES.includes(f.type)) {
-                    showToast('Faqat JPG, PNG yoki WEBP rasm tanlang');
+                    showToast('Faqat JPG, PNG, WEBP yoki GIF rasm tanlang');
                     return;
                 }
                 if (f.size > MAX_IMAGE_BYTES) {
@@ -4229,6 +4372,8 @@ function renderProfileHeader(user, stats) {
         if (closeFriendsBtn) closeFriendsBtn.classList.add('hidden');
         if (vipSettingsBtn) vipSettingsBtn.classList.add('hidden');
         if (enablePushBtn) enablePushBtn.classList.add('hidden');
+        const profShopBtn = document.getElementById('profileCoinShopBtn');
+        if (profShopBtn) profShopBtn.classList.add('hidden');
 
         const vipPrice = Number(user.vip_monthly_uzs || 0);
         if (vipSubscribeBtn && vipBanner) {
@@ -4616,21 +4761,34 @@ async function openFollowRequestsModal() {
     }
 }
 
-async function openAnalyticsModal() {
+async function openAnalyticsModal(days = 30) {
     const modal = document.getElementById('profileExtraModal');
     const title = document.getElementById('profileModalTitle');
     const body = document.getElementById('profileModalBody');
     if (!modal || !title || !body) return;
-    title.textContent = 'Muallif statistikasi';
+    title.textContent = 'Kreator Studiyasi & Tahlil';
     body.replaceChildren(createSkeletonRows(3));
     modal.classList.remove('hidden');
     try {
-        const res = await apiFetch('analytics.php');
+        const res = await apiFetch(`analytics.php?days=${days}`);
         const a = res.analytics || {};
         body.textContent = '';
 
+        const rangeRow = document.createElement('div');
+        rangeRow.style.cssText = 'display:flex;gap:8px;margin-bottom:10px;';
+        [7, 30].forEach((d) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `btn btn-xs ${Number(days) === d ? 'btn-primary' : 'btn-secondary'}`;
+            b.textContent = `Oxirgi ${d} kun`;
+            b.onclick = () => openAnalyticsModal(d);
+            rangeRow.appendChild(b);
+        });
+        body.appendChild(rangeRow);
+
         const grid = document.createElement('div');
         grid.className = 'admin-stats-grid';
+        const rev = a.revenue || {};
         const metrics = [
             ['Karma', a.karma_points || 0],
             ['Streak', `${a.streak_days || 0} kun`],
@@ -4639,8 +4797,8 @@ async function openAnalyticsModal() {
             ['Layklar', a.total_likes || 0],
             ['Izohlar', a.total_comments || 0],
             ['Repostlar', a.total_reposts || 0],
-            ['AMA Javob', a.ama_answered_count || 0],
-            ['Qoralama/Reja', (a.drafts_count || 0) + (a.scheduled_count || 0)],
+            ['VIP Muxlis', rev.vip_count || 0],
+            ['Jami Daromad', `${Number(rev.total_uzs || 0).toLocaleString('uz-UZ')} so'm`],
         ];
         metrics.forEach(([lbl, val]) => {
             const c = document.createElement('div');
@@ -4655,9 +4813,64 @@ async function openAnalyticsModal() {
         });
         body.appendChild(grid);
 
+        const revTitle = document.createElement('strong');
+        revTitle.style.cssText = 'display:block;margin:10px 0 4px;';
+        revTitle.textContent = 'Daromadlar taqsimoti:';
+        const revInfo = document.createElement('div');
+        revInfo.className = 'muted';
+        revInfo.style.cssText = 'font-size:0.82rem;margin-bottom:10px;';
+        revInfo.textContent = `Donat & Gift: ${Number(rev.donations_uzs || 0).toLocaleString('uz-UZ')} so'm • Pullik postlar: ${Number(rev.paid_posts_uzs || 0).toLocaleString('uz-UZ')} so'm • Market: ${Number(rev.market_uzs || 0).toLocaleString('uz-UZ')} so'm • Tadbirlar: ${Number(rev.events_uzs || 0).toLocaleString('uz-UZ')} so'm`;
+        body.append(revTitle, revInfo);
+
+        const series = Array.isArray(a.daily_series) ? a.daily_series : [];
+        if (series.length > 0) {
+            const chartH = document.createElement('strong');
+            chartH.style.cssText = 'display:block;margin:6px 0;';
+            chartH.textContent = `Kunlik ko'rishlar va faollik (${days} kun):`;
+            const chart = document.createElement('div');
+            chart.className = 'studio-chart';
+            const maxVal = Math.max(1, ...series.map((s) => Number(s.views || 0) + Number(s.likes || 0) * 5 + Number(s.posts || 0) * 10));
+            series.forEach((s, idx) => {
+                const col = document.createElement('div');
+                col.className = 'studio-bar-col';
+                const score = Number(s.views || 0) + Number(s.likes || 0) * 5 + Number(s.posts || 0) * 10;
+                col.title = `${s.date}: ${s.views} ko'rish, ${s.likes} layk, ${s.posts} post`;
+                const fill = document.createElement('div');
+                fill.className = 'studio-bar-fill';
+                fill.style.height = `${Math.max(6, Math.round((score / maxVal) * 76))}%`;
+                const lbl = document.createElement('span');
+                lbl.className = 'studio-bar-lbl';
+                const showTick = series.length <= 10 || idx === 0 || idx === series.length - 1 || idx % 6 === 0;
+                lbl.textContent = showTick ? (s.label || '') : '\u00A0';
+                col.append(fill, lbl);
+                chart.appendChild(col);
+            });
+            body.append(chartH, chart);
+        }
+
+        const sups = Array.isArray(a.top_supporters) ? a.top_supporters : [];
+        if (sups.length > 0) {
+            const sh = document.createElement('strong');
+            sh.style.cssText = 'display:block;margin:10px 0 4px;';
+            sh.textContent = 'Top muxlislar (Donat & Sovg\'alar):';
+            body.appendChild(sh);
+            sups.forEach((sup) => {
+                const row = document.createElement('div');
+                row.className = 'admin-row';
+                const u = document.createElement('strong');
+                u.textContent = `@${sup.username}`;
+                const amt = document.createElement('span');
+                amt.className = 'verified-pill';
+                amt.textContent = `${Number(sup.total_uzs || 0).toLocaleString('uz-UZ')} so'm`;
+                row.append(u, amt);
+                body.appendChild(row);
+            });
+        }
+
         const topList = Array.isArray(a.top_posts) ? a.top_posts : [];
         if (topList.length > 0) {
             const h = document.createElement('strong');
+            h.style.cssText = 'display:block;margin:10px 0 4px;';
             h.textContent = 'Top postlar:';
             body.appendChild(h);
             topList.forEach((tp) => {
@@ -4690,13 +4903,39 @@ async function openSessionsModal() {
     const title = document.getElementById('profileModalTitle');
     const body = document.getElementById('profileModalBody');
     if (!modal || !title || !body) return;
-    title.textContent = 'Faol qurilmalarim';
+    title.textContent = 'Faol qurilmalarim & Arxiv';
     body.replaceChildren(createSkeletonRows(2));
     modal.classList.remove('hidden');
     try {
         const res = await apiFetch('auth.php?action=sessions');
         body.textContent = '';
         const list = Array.isArray(res.sessions) ? res.sessions : [];
+
+        const toolbar = document.createElement('div');
+        toolbar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;';
+        const exportBtn = document.createElement('button');
+        exportBtn.type = 'button';
+        exportBtn.className = 'btn btn-secondary btn-xs';
+        exportBtn.textContent = '📦 Ma\'lumotlarimni yuklash (JSON)';
+        exportBtn.onclick = async () => {
+            exportBtn.disabled = true;
+            try {
+                const ex = await apiFetch('auth.php?action=export_data');
+                const blob = new Blob([JSON.stringify(ex.export || {}, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `milo_archive_${ex.export?.profile?.username || 'user'}.json`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 4000);
+                showToast('Profil arxivi yuklab olindi');
+            } catch (err) {
+                showToast(err.message);
+            } finally {
+                exportBtn.disabled = false;
+            }
+        };
+        toolbar.appendChild(exportBtn);
 
         if (list.length > 1) {
             const otherBtn = document.createElement('button');
@@ -4711,8 +4950,9 @@ async function openSessionsModal() {
                 showToast('Boshqa qurilmalar yopildi');
                 openSessionsModal();
             };
-            body.appendChild(otherBtn);
+            toolbar.appendChild(otherBtn);
         }
+        body.appendChild(toolbar);
 
         list.forEach((s) => {
             const row = document.createElement('div');
@@ -5169,6 +5409,7 @@ async function initMessagesPage() {
             const fd = new FormData();
             fd.append('receiver_id', String(state.activeChatUserId));
             fd.append('video_note', vnBlob, 'video_note.webm');
+            if (state.chatViewOnce) fd.append('is_view_once', '1');
             try {
                 const res = await apiFetch('messages.php', { method: 'POST', body: fd });
                 appendMessageBubble(res.message);
@@ -5249,6 +5490,47 @@ async function initMessagesPage() {
         });
     }
 
+    const viewOnceBtn = document.getElementById('chatViewOnceBtn');
+    const gameBtn = document.getElementById('chatGameBtn');
+    state.chatViewOnce = false;
+    if (viewOnceBtn) {
+        viewOnceBtn.onclick = () => {
+            state.chatViewOnce = !state.chatViewOnce;
+            viewOnceBtn.classList.toggle('btn-primary', state.chatViewOnce);
+            viewOnceBtn.setAttribute('aria-pressed', String(state.chatViewOnce));
+            showToast(state.chatViewOnce ? '👁 Bir martalik media rejimi yoqildi (keyingi rasm/video)' : '👁 Oddiy rejim');
+        };
+    }
+    if (gameBtn) {
+        gameBtn.onclick = async () => {
+            if (!state.activeChatUserId) return;
+            const pick = await window.miloModal.prompt({
+                title: 'Chatda Mini-O\'yin boshlash',
+                message: 'O\'yin kodini yozing: `xo` (X-O) yoki `rock` / `paper` / `scissors` (Tosh-Qaychi-Qog\'oz):',
+                defaultValue: 'xo',
+                confirmLabel: 'Yuborish',
+            });
+            if (!pick) return;
+            const norm = pick.trim().toLowerCase();
+            const isRps = ['rock', 'paper', 'scissors', 'rps'].includes(norm);
+            try {
+                const res = await apiFetch('messages.php?action=game_start', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        receiver_id: state.activeChatUserId,
+                        game_type: isRps ? 'rps' : 'xo',
+                        move: ['rock', 'paper', 'scissors'].includes(norm) ? norm : 'rock',
+                    }),
+                });
+                appendMessageBubble(res.message);
+                state.lastMessageId = Math.max(state.lastMessageId, res.message.id);
+                await loadConversations();
+            } catch (err) {
+                showToast(err.message);
+            }
+        };
+    }
+
     const ttlSelect = document.getElementById('chatTtlSelect');
     const stickerHost = document.getElementById('chatStickerHost');
     const stickerBtn = document.getElementById('chatStickerBtn');
@@ -5292,12 +5574,20 @@ async function initMessagesPage() {
         if (state.replyToMessage && state.replyToMessage.id) {
             fd.append('reply_to_id', String(state.replyToMessage.id));
         }
-        if (file) fd.append('image', file);
+        if (file) {
+            fd.append('image', file);
+            if (state.chatViewOnce) fd.append('is_view_once', '1');
+        }
 
         try {
             const res = await apiFetch('messages.php', { method: 'POST', body: fd });
             chatInput.value = '';
             chatImgInput.value = '';
+            if (file && state.chatViewOnce && viewOnceBtn) {
+                state.chatViewOnce = false;
+                viewOnceBtn.classList.remove('btn-primary');
+                viewOnceBtn.setAttribute('aria-pressed', 'false');
+            }
             clearChatReply();
             appendMessageBubble(res.message);
             state.lastMessageId = Math.max(state.lastMessageId, res.message.id);
@@ -5578,7 +5868,75 @@ function populateBubbleDOM(bubble, msg) {
         bubble.appendChild(q);
     }
 
-    if (isSafeUploadPath(msg.video_note_path)) {
+    if (msg.is_view_once) {
+        if (msg.is_viewed) {
+            const voDone = document.createElement('div');
+            voDone.className = 'muted';
+            voDone.style.fontSize = '0.82rem';
+            voDone.textContent = '👁 Bir martalik media ko\'rildi va yopildi';
+            bubble.appendChild(voDone);
+        } else if (msg.is_mine) {
+            const voMine = document.createElement('div');
+            voMine.className = 'muted';
+            voMine.style.fontSize = '0.82rem';
+            voMine.textContent = '👁 1 marta ko\'riladigan media yuborildi';
+            bubble.appendChild(voMine);
+        } else {
+            const voBtn = document.createElement('button');
+            voBtn.type = 'button';
+            voBtn.className = 'view-once-pill';
+            voBtn.textContent = '👁 1 marta ko\'rish — Ochish';
+            voBtn.onclick = async () => {
+                voBtn.disabled = true;
+                try {
+                    const r = await apiFetch('messages.php?action=view_once', {
+                        method: 'POST',
+                        body: JSON.stringify({ message_id: msg.id }),
+                    });
+                    msg.is_viewed = true;
+                    const wrap = document.createElement('div');
+                    wrap.className = 'modal-backdrop';
+                    const box = document.createElement('div');
+                    box.className = 'card modal-box';
+                    box.style.maxWidth = '420px';
+                    const hd = document.createElement('div');
+                    hd.className = 'dropdown-header';
+                    const ttl = document.createElement('strong');
+                    ttl.textContent = '👁 Bir martalik media';
+                    const xBtn = document.createElement('button');
+                    xBtn.type = 'button';
+                    xBtn.className = 'btn btn-ghost btn-xs';
+                    xBtn.textContent = 'Yopish';
+                    xBtn.onclick = () => wrap.remove();
+                    hd.append(ttl, xBtn);
+                    box.appendChild(hd);
+                    if (isSafeUploadPath(r.image_path)) {
+                        const im = document.createElement('img');
+                        im.src = r.image_path;
+                        im.style.cssText = 'width:100%;border-radius:12px;margin-top:10px;';
+                        box.appendChild(im);
+                    } else if (isSafeUploadPath(r.video_note_path)) {
+                        const vid = document.createElement('video');
+                        vid.src = r.video_note_path;
+                        vid.controls = true;
+                        vid.autoplay = true;
+                        vid.playsInline = true;
+                        vid.style.cssText = 'width:100%;border-radius:12px;margin-top:10px;';
+                        box.appendChild(vid);
+                    }
+                    wrap.appendChild(box);
+                    document.body.appendChild(wrap);
+                    populateBubbleDOM(bubble, msg);
+                } catch (err) {
+                    showToast(err.message);
+                    voBtn.disabled = false;
+                }
+            };
+            bubble.appendChild(voBtn);
+        }
+    }
+
+    if (!msg.is_view_once && isSafeUploadPath(msg.video_note_path)) {
         const vWrap = document.createElement('div');
         vWrap.className = 'msg-video-note-wrap';
         const v = document.createElement('video');
@@ -5614,6 +5972,85 @@ function populateBubbleDOM(bubble, msg) {
         bubble.appendChild(p);
     }
 
+    if (msg.message_type === 'game' && msg.game_data) {
+        const gd = msg.game_data;
+        const gWrap = document.createElement('div');
+        gWrap.style.marginTop = '6px';
+        if (gd.type === 'xo') {
+            const stText = document.createElement('div');
+            stText.style.cssText = 'font-size:0.78rem;opacity:0.9;margin-bottom:4px;';
+            if (gd.status === 'finished') {
+                stText.textContent = gd.draw ? '🤝 Durrang!' : (Number(gd.winner_id) === Number(getSavedUser()?.id) ? '🏆 Siz yutdingiz!' : '❌ Raqib yutdi');
+            } else {
+                stText.textContent = Number(gd.turn_id) === Number(getSavedUser()?.id) ? '🎯 Sizning navbatingiz!' : '⏳ Raqib navbati...';
+            }
+            const brd = document.createElement('div');
+            brd.className = 'xo-board';
+            const cells = Array.isArray(gd.board) ? gd.board : Array(9).fill(null);
+            cells.forEach((val, idx) => {
+                const cb = document.createElement('button');
+                cb.type = 'button';
+                cb.className = 'xo-cell';
+                cb.textContent = val || '';
+                cb.disabled = Boolean(val) || gd.status === 'finished' || Number(gd.turn_id) !== Number(getSavedUser()?.id);
+                cb.onclick = async () => {
+                    cb.disabled = true;
+                    try {
+                        const r = await apiFetch('messages.php?action=game_move', {
+                            method: 'POST',
+                            body: JSON.stringify({ message_id: msg.id, cell: idx }),
+                        });
+                        msg.game_data = r.game_data;
+                        populateBubbleDOM(bubble, msg);
+                    } catch (err) {
+                        showToast(err.message);
+                    }
+                };
+                brd.appendChild(cb);
+            });
+            gWrap.append(stText, brd);
+        } else if (gd.type === 'rps') {
+            const mvLbl = { rock: '✊ Tosh', paper: '✋ Qog\'oz', scissors: '✌ Qaychi', hidden: '🔒 Yashirin' };
+            if (gd.status === 'finished') {
+                const resLbl = gd.draw ? '🤝 Durrang!' : (Number(gd.winner_id) === Number(getSavedUser()?.id) ? '🏆 Siz yutdingiz!' : '❌ Raqib yutdi');
+                const tx = document.createElement('div');
+                tx.style.fontSize = '0.82rem';
+                tx.textContent = `${mvLbl[gd.p1_move] || gd.p1_move} vs ${mvLbl[gd.p2_move] || gd.p2_move} • ${resLbl}`;
+                gWrap.appendChild(tx);
+            } else if (Number(gd.p2) === Number(getSavedUser()?.id)) {
+                const row = document.createElement('div');
+                row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+                [['rock', '✊ Tosh'], ['scissors', '✌ Qaychi'], ['paper', '✋ Qog\'oz']].forEach(([mv, lbl]) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'btn btn-secondary btn-xs';
+                    b.textContent = lbl;
+                    b.onclick = async () => {
+                        try {
+                            const r = await apiFetch('messages.php?action=game_move', {
+                                method: 'POST',
+                                body: JSON.stringify({ message_id: msg.id, move: mv }),
+                            });
+                            msg.game_data = r.game_data;
+                            populateBubbleDOM(bubble, msg);
+                        } catch (err) {
+                            showToast(err.message);
+                        }
+                    };
+                    row.appendChild(b);
+                });
+                gWrap.appendChild(row);
+            } else {
+                const wait = document.createElement('div');
+                wait.className = 'muted';
+                wait.style.fontSize = '0.78rem';
+                wait.textContent = `Tanlovingiz: ${mvLbl[gd.p1_move] || ''} • Raqib javobi kutilmoqda...`;
+                gWrap.appendChild(wait);
+            }
+        }
+        bubble.appendChild(gWrap);
+    }
+
     if (msg.sticker && typeof createStickerNode === 'function') {
         const sn = createStickerNode(msg.sticker);
         if (sn) bubble.appendChild(sn);
@@ -5627,7 +6064,7 @@ function populateBubbleDOM(bubble, msg) {
         bubble.appendChild(expTag);
     }
 
-    if (isSafeUploadPath(msg.image_path)) {
+    if (!msg.is_view_once && isSafeUploadPath(msg.image_path)) {
         const img = document.createElement('img');
         img.className = 'msg-image';
         img.src = msg.image_path;
@@ -5738,6 +6175,37 @@ function populateBubbleDOM(bubble, msg) {
         }
     };
     actionsRow.appendChild(fwdBtn);
+
+    if (msg.content && msg.message_type !== 'game') {
+        const trMsgBtn = document.createElement('button');
+        trMsgBtn.type = 'button';
+        trMsgBtn.className = 'msg-react-btn';
+        trMsgBtn.title = 'Xabarni tarjima qilish';
+        trMsgBtn.textContent = '🌐';
+        trMsgBtn.onclick = async () => {
+            trMsgBtn.disabled = true;
+            try {
+                const lang = typeof getCurrentLang === 'function' ? getCurrentLang() : 'uz';
+                const tr = await apiFetch('ai_tools.php?action=translate', {
+                    method: 'POST',
+                    body: JSON.stringify({ text: msg.content, target_lang: lang === 'uz' ? 'en' : lang }),
+                });
+                let box = bubble.querySelector('.msg-translated-line');
+                if (!box) {
+                    box = document.createElement('div');
+                    box.className = 'msg-translated-line muted';
+                    box.style.cssText = 'font-size:0.78rem;margin-top:4px;border-left:2px solid #6366f1;padding-left:6px;';
+                    bubble.insertBefore(box, reactStrip);
+                }
+                box.textContent = `🌐 ${tr.translated_text || ''}`;
+            } catch (err) {
+                showToast(err.message);
+            } finally {
+                trMsgBtn.disabled = false;
+            }
+        };
+        actionsRow.appendChild(trMsgBtn);
+    }
 
     if (msg.is_mine) {
         const editBtn = document.createElement('button');
@@ -6380,29 +6848,77 @@ function createPostElement(post) {
         article.appendChild(card);
     }
 
-    // Qisqa video
+    // Qisqa video (yoki Duet / Stitch remiks)
     if (isSafeUploadPath(post.video_path)) {
-        const vWrap = document.createElement('div');
-        vWrap.className = 'post-video-wrap';
-        const video = document.createElement('video');
-        video.className = 'post-video';
-        video.controls = true;
-        video.playsInline = true;
-        video.preload = 'metadata';
-        video.src = post.video_path;
-        const expandBtn = document.createElement('button');
-        expandBtn.type = 'button';
-        expandBtn.className = 'video-expand-btn';
-        expandBtn.title = 'To\'liq ekranda ko\'rish';
-        expandBtn.setAttribute('aria-label', 'To\'liq ekranda ko\'rish');
-        expandBtn.appendChild(createUiIcon('maximize', 'ui-icon-xs'));
-        expandBtn.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            video.pause();
-            openVideoTheater(post.video_path, video.currentTime || 0);
-        });
-        vWrap.append(video, expandBtn);
-        article.appendChild(vWrap);
+        if (post.remix_of && isSafeUploadPath(post.remix_of.video_path)) {
+            const rBadge = document.createElement('div');
+            rBadge.className = 'verified-pill';
+            rBadge.style.marginBottom = '6px';
+            rBadge.textContent = post.remix_mode === 'stitch'
+                ? `✂ Stitch • @${post.remix_of.username} videosiga javob`
+                : `🎬 Duet • @${post.remix_of.username} bilan`;
+            article.appendChild(rBadge);
+
+            if (post.remix_mode === 'duet') {
+                const dGrid = document.createElement('div');
+                dGrid.className = 'duet-grid';
+                const vOrig = document.createElement('video');
+                vOrig.controls = true;
+                vOrig.playsInline = true;
+                vOrig.preload = 'metadata';
+                vOrig.src = post.remix_of.video_path;
+                const vResp = document.createElement('video');
+                vResp.controls = true;
+                vResp.playsInline = true;
+                vResp.preload = 'metadata';
+                vResp.src = post.video_path;
+                vResp.onplay = () => { if (vOrig.paused) vOrig.play().catch(() => {}); };
+                vResp.onpause = () => { if (!vOrig.paused) vOrig.pause(); };
+                dGrid.append(vOrig, vResp);
+                article.appendChild(dGrid);
+            } else {
+                const stitchOrig = document.createElement('video');
+                stitchOrig.className = 'post-video';
+                stitchOrig.controls = true;
+                stitchOrig.playsInline = true;
+                stitchOrig.preload = 'metadata';
+                stitchOrig.src = post.remix_of.video_path;
+                stitchOrig.style.marginBottom = '6px';
+                const vWrap = document.createElement('div');
+                vWrap.className = 'post-video-wrap';
+                const video = document.createElement('video');
+                video.className = 'post-video';
+                video.controls = true;
+                video.playsInline = true;
+                video.preload = 'metadata';
+                video.src = post.video_path;
+                stitchOrig.onended = () => { video.play().catch(() => {}); };
+                vWrap.append(video);
+                article.append(stitchOrig, vWrap);
+            }
+        } else {
+            const vWrap = document.createElement('div');
+            vWrap.className = 'post-video-wrap';
+            const video = document.createElement('video');
+            video.className = 'post-video';
+            video.controls = true;
+            video.playsInline = true;
+            video.preload = 'metadata';
+            video.src = post.video_path;
+            const expandBtn = document.createElement('button');
+            expandBtn.type = 'button';
+            expandBtn.className = 'video-expand-btn';
+            expandBtn.title = 'To\'liq ekranda ko\'rish';
+            expandBtn.setAttribute('aria-label', 'To\'liq ekranda ko\'rish');
+            expandBtn.appendChild(createUiIcon('maximize', 'ui-icon-xs'));
+            expandBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                video.pause();
+                openVideoTheater(post.video_path, video.currentTime || 0);
+            });
+            vWrap.append(video, expandBtn);
+            article.appendChild(vWrap);
+        }
     }
 
     // Repost qilingan asl post
@@ -6879,8 +7395,12 @@ function createPostElement(post) {
             };
             moreMenu.prepend(item);
         };
+        addToolItem('bookmark', post.collection_name ? `To'plam: ${post.collection_name}` : 'To\'plamga saqlash', () => openBookmarkCollectionPicker(post, bookmarkBtn, bmLabel));
         addToolItem('image', 'PNG karta yuklab olish', () => shareCardBtn.click());
         addToolItem('note', 'Kontekst izoh qo\'shish', () => addNoteBtn.click());
+        if (isSafeUploadPath(post.video_path) && isFeatureOn('posts_create_enabled')) {
+            addToolItem('video', 'Duet / Stitch video javob', () => openDuetStitchModal(post));
+        }
         if (post.content && isFeatureOn('ai_tools_enabled')) {
             addToolItem('sparkles', 'AI xulosa (TL;DR)', () => tldrBtn.click());
             addToolItem('globe', 'Postni tarjima qilish', () => translateBtn.click());
@@ -7975,6 +8495,8 @@ async function initLivePage() {
     const joinPvpInlineBtn = document.getElementById('joinPvpInlineBtn');
     const leavePvpSeatBtn = document.getElementById('leavePvpSeatBtn');
     const screenShareBtn = document.getElementById('liveScreenShareBtn');
+    const assignLiveModBtn = document.getElementById('assignLiveModBtn');
+    const saveLiveVodBtn = document.getElementById('saveLiveVodBtn');
     const inviteGuestBtn = document.getElementById('inviteLiveGuestBtn');
     const joinGuestBtn = document.getElementById('joinLiveGuestBtn');
     const leaveGuestBtn = document.getElementById('leaveLiveGuestBtn');
@@ -7991,6 +8513,7 @@ async function initLivePage() {
     let activeStreamId = 0;
     let activeStreamObj = null;
     let isHost = false;
+    let isStreamModerator = false;
     let isChallenger = false;
     let isGuest = false;
     let hostId = 0;
@@ -8128,6 +8651,8 @@ async function initLivePage() {
         hostId = Number(stream.host_id || 0);
         challengerId = Number(stream.challenger_id || 0);
         guestId = Number(stream.guest_id || 0);
+        isHost = Number(stream.host_id || 0) === Number(me.id);
+        isStreamModerator = Boolean(stream.is_moderator);
         isGuest = Boolean(stream.is_guest);
         syncLiveGoalUI(stream);
         const isPvp = stream.stream_mode === 'pvp';
@@ -8213,6 +8738,12 @@ async function initLivePage() {
         if (screenShareBtn) {
             screenShareBtn.classList.toggle('hidden', !(isHost || isChallenger || isGuest));
         }
+        if (assignLiveModBtn) {
+            assignLiveModBtn.classList.toggle('hidden', !isHost);
+        }
+        if (saveLiveVodBtn) {
+            saveLiveVodBtn.classList.toggle('hidden', !isHost);
+        }
         if (inviteGuestBtn) {
             inviteGuestBtn.classList.toggle('hidden', !(isHost && !isPvp));
         }
@@ -8224,9 +8755,10 @@ async function initLivePage() {
             leaveGuestBtn.textContent = isHost ? 'Mehmonni uzish' : 'Mehmonlikdan chiqish';
         }
         if (stageHost) {
-            stageHost.textContent = isPvp && challengerId > 0
+            const scrBadge = stream.screen_sharing ? ' • 🖥 Ekran' : '';
+            stageHost.textContent = (isPvp && challengerId > 0
                 ? `@${stream.host_username} vs @${stream.challenger_username}`
-                : (hasGuestSlot ? `@${stream.host_username} & @${stream.guest_username}` : `@${stream.host_username}${isHost ? ' (Efir egasi)' : ''}`);
+                : (hasGuestSlot ? `@${stream.host_username} & @${stream.guest_username}` : `@${stream.host_username}${isHost ? ' (Efir egasi)' : ''}`)) + scrBadge;
         }
         if (endOrLeaveBtn) {
             endOrLeaveBtn.textContent = isHost ? 'Efirni tugatish' : 'Efirdan chiqish';
@@ -8454,11 +8986,58 @@ async function initLivePage() {
     const appendLiveComment = (c) => {
         const div = document.createElement('div');
         div.className = 'comment-item';
+        div.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;';
+        const txtWrap = document.createElement('span');
         const author = document.createElement('strong');
         author.textContent = `@${c.username}: `;
         const body = document.createElement('span');
         body.textContent = c.content;
-        div.append(author, body);
+        txtWrap.append(author, body);
+        div.appendChild(txtWrap);
+        if ((isHost || isStreamModerator) && Number(c.user_id) !== Number(me.id) && activeStreamId > 0) {
+            const modActs = document.createElement('span');
+            modActs.style.cssText = 'display:inline-flex;gap:3px;flex-shrink:0;';
+            const mkModBtn = (lbl, title, fn) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'btn btn-ghost btn-xs';
+                b.style.padding = '2px 5px';
+                b.textContent = lbl;
+                b.title = title;
+                b.onclick = fn;
+                return b;
+            };
+            modActs.append(
+                mkModBtn('🔇', 'Chatda ovozini o\'chirish', async () => {
+                    try {
+                        const r = await apiFetch('rtc.php?action=stream_kick_user', {
+                            method: 'POST',
+                            body: JSON.stringify({ stream_id: activeStreamId, target_user_id: c.user_id, kind: 'mute' }),
+                        });
+                        showToast(r.message);
+                    } catch (err) { showToast(err.message); }
+                }),
+                mkModBtn('🚫', 'Efirdan chiqarish', async () => {
+                    try {
+                        const r = await apiFetch('rtc.php?action=stream_kick_user', {
+                            method: 'POST',
+                            body: JSON.stringify({ stream_id: activeStreamId, target_user_id: c.user_id, kind: 'kick' }),
+                        });
+                        showToast(r.message);
+                    } catch (err) { showToast(err.message); }
+                }),
+                mkModBtn('🗑', 'Izohni o\'chirish', async () => {
+                    try {
+                        await apiFetch('rtc.php?action=stream_delete_comment', {
+                            method: 'POST',
+                            body: JSON.stringify({ stream_id: activeStreamId, comment_id: c.id }),
+                        });
+                        div.remove();
+                    } catch (err) { showToast(err.message); }
+                })
+            );
+            div.appendChild(modActs);
+        }
         commentsList.appendChild(div);
         commentsList.scrollTop = commentsList.scrollHeight;
     };
@@ -8678,6 +9257,12 @@ async function initLivePage() {
             screenShareBtn.classList.remove('recording-active');
             screenShareBtn.textContent = 'Ekran ulashish';
         }
+        if (isHost && activeStreamId > 0) {
+            apiFetch('rtc.php?action=stream_toggle_screen', {
+                method: 'POST',
+                body: JSON.stringify({ stream_id: activeStreamId, screen_sharing: false }),
+            }).catch(() => {});
+        }
     };
 
     if (screenShareBtn) {
@@ -8702,9 +9287,66 @@ async function initLivePage() {
                 else if (liveChallengerVideo) liveChallengerVideo.srcObject = liveScreenStream;
                 screenShareBtn.classList.add('recording-active');
                 screenShareBtn.textContent = 'Ekranni to\'xtatish';
+                if (isHost && activeStreamId > 0) {
+                    apiFetch('rtc.php?action=stream_toggle_screen', {
+                        method: 'POST',
+                        body: JSON.stringify({ stream_id: activeStreamId, screen_sharing: true }),
+                    }).catch(() => {});
+                }
                 if (sTrack) sTrack.onended = () => { stopLiveScreenShare(); };
             } catch (err) {
                 showToast(err.message);
+            }
+        };
+    }
+
+    if (assignLiveModBtn) {
+        assignLiveModBtn.onclick = async () => {
+            if (activeStreamId <= 0) return;
+            const uname = await window.miloModal.prompt({
+                title: 'Efir moderatori tayinlash',
+                message: 'Moderator qilmoqchi bo\'lgan foydalanuvchi @username kiriting:',
+                placeholder: 'masalan: alisher',
+                required: true,
+                confirmLabel: 'Tayinlash',
+            });
+            if (!uname || !uname.trim()) return;
+            try {
+                const r = await apiFetch('rtc.php?action=stream_assign_mod', {
+                    method: 'POST',
+                    body: JSON.stringify({ stream_id: activeStreamId, username: uname.trim() }),
+                });
+                showToast(r.message);
+            } catch (err) {
+                showToast(err.message);
+            }
+        };
+    }
+
+    if (saveLiveVodBtn) {
+        saveLiveVodBtn.onclick = async () => {
+            if (activeStreamId <= 0) return;
+            const cap = await window.miloModal.prompt({
+                title: 'Efir yozuvini lentaga saqlash (VOD)',
+                message: 'Post tavsifini yozing (ixtiyoriy; agar yozib olingan video bo\'lsa u ham qo\'shiladi):',
+                defaultValue: `🎥 Jonli efir yozuvi: ${stageTitle?.textContent || 'Milo Live'}`,
+                confirmLabel: 'Postga saqlash',
+            });
+            if (cap === null) return;
+            saveLiveVodBtn.disabled = true;
+            try {
+                const fd = new FormData();
+                fd.append('stream_id', String(activeStreamId));
+                if (cap.trim()) fd.append('caption', cap.trim());
+                if (window.__liveLastRecordedBlob && window.__liveLastRecordedBlob.size > 0 && window.__liveLastRecordedBlob.size <= MAX_VIDEO_BYTES) {
+                    fd.append('video', window.__liveLastRecordedBlob, `vod_${activeStreamId}.webm`);
+                }
+                const r = await apiFetch('rtc.php?action=stream_save_vod', { method: 'POST', body: fd });
+                showToast(r.message || 'VOD post saqlandi!');
+            } catch (err) {
+                showToast(err.message);
+            } finally {
+                saveLiveVodBtn.disabled = false;
             }
         };
     }
@@ -8915,6 +9557,7 @@ async function initLivePage() {
                     recordLiveBtn.textContent = 'Yozib olish';
                     if (chunks.length === 0) return;
                     const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' });
+                    window.__liveLastRecordedBlob = blob;
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
@@ -10303,6 +10946,10 @@ async function initReelsPage() {
                 });
 
                 side.append(likeAct.box, cmtAct.box, bmAct.box);
+                if (isFeatureOn('posts_create_enabled')) {
+                    const duetAct = wrapAct('video', 'Duet', () => openDuetStitchModal(post));
+                    side.appendChild(duetAct.box);
+                }
                 if (!post.is_owner && typeof openDonateModal === 'function') {
                     const donAct = wrapAct('donate', 'Donat', () => openDonateModal(post, () => {}));
                     side.appendChild(donAct.box);
@@ -11002,7 +11649,117 @@ async function initLeaderboardPage() {
 
 /* ---------------- Tanga Do'koni & Kunlik Omad Barabani (Web Modal) ---------------- */
 
-async function openCoinShopModal() {
+async function openBookmarkCollectionPicker(post, bookmarkBtn = null, bmLabel = null) {
+    const existingCol = post.collection_name && post.collection_name !== 'Umumiy' ? post.collection_name : '';
+    const chosen = await window.miloModal.prompt({
+        title: '📁 Saqlash to\'plami',
+        message: 'Postni qaysi to\'plamga saqlamoqchisiz? (Masalan: IT, Retseptlar, Ilhom, Dizayn)',
+        defaultValue: existingCol,
+        placeholder: 'To\'plam nomi (bo\'sh = Umumiy)...',
+        confirmLabel: 'Saqlash',
+    });
+    if (chosen === null) return;
+    try {
+        const r = await apiFetch('bookmarks.php', {
+            method: 'POST',
+            body: JSON.stringify({
+                action: 'set_collection',
+                post_id: post.id,
+                collection_name: chosen.trim(),
+            }),
+        });
+        post.is_bookmarked = true;
+        post.collection_name = r.collection_name || 'Umumiy';
+        if (bookmarkBtn) bookmarkBtn.classList.add('bookmarked');
+        if (bmLabel) bmLabel.textContent = 'Saqlandi';
+        showToast(r.message || 'To\'plamga saqlandi');
+        if (document.body.dataset.page === 'profile' && state.profileTab === 'saved') {
+            loadProfileData(true);
+        }
+    } catch (err) {
+        showToast(err.message);
+    }
+}
+
+async function openVerificationRequestModal(user) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '440px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '10px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = '✓ "Ko\'k belgi" (Verifikatsiya) arizasi';
+    const cls = document.createElement('button');
+    cls.type = 'button';
+    cls.className = 'btn btn-ghost btn-xs';
+    cls.textContent = '×';
+    cls.onclick = () => backdrop.remove();
+    hd.append(ttl, cls);
+
+    const form = document.createElement('form');
+    form.className = 'verify-box';
+    const fnInp = document.createElement('input');
+    fnInp.type = 'text';
+    fnInp.required = true;
+    fnInp.maxLength = 120;
+    fnInp.placeholder = 'To\'liq ism yoki brend nomi';
+
+    const catSel = document.createElement('select');
+    catSel.className = 'lang-select';
+    ['Creator', 'Dasturchi / IT', 'Bloger', 'Biznes / Do\'kon', 'Jurnalist', 'San\'atkor'].forEach((c) => {
+        catSel.appendChild(new Option(c, c));
+    });
+
+    const linkInp = document.createElement('input');
+    linkInp.type = 'url';
+    linkInp.maxLength = 255;
+    linkInp.placeholder = 'Qo\'shimcha havola (sayt, YouTube, Telegram, ixtiyoriy)';
+
+    const reasonInp = document.createElement('textarea');
+    reasonInp.rows = 3;
+    reasonInp.required = true;
+    reasonInp.maxLength = 500;
+    reasonInp.placeholder = 'Nima uchun profil tasdiqlanishi kerak? (kamida 10 belgi)';
+
+    const subBtn = document.createElement('button');
+    subBtn.type = 'submit';
+    subBtn.className = 'btn btn-primary btn-sm';
+    subBtn.textContent = 'Ariza yuborish';
+
+    form.append(fnInp, catSel, linkInp, reasonInp, subBtn);
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        subBtn.disabled = true;
+        try {
+            const r = await apiFetch('auth.php?action=verification_request', {
+                method: 'POST',
+                body: JSON.stringify({
+                    full_name: fnInp.value.trim(),
+                    category: catSel.value,
+                    social_link: linkInp.value.trim(),
+                    reason: reasonInp.value.trim(),
+                }),
+            });
+            showToast(r.message || 'Ariza yuborildi!');
+            backdrop.remove();
+            if (typeof loadProfileData === 'function') loadProfileData(true);
+        } catch (err) {
+            showToast(err.message);
+            subBtn.disabled = false;
+        }
+    };
+
+    box.append(hd, form);
+    backdrop.appendChild(box);
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    document.body.appendChild(backdrop);
+}
+
+async function openCoinShopModal(initialTab = 'shop') {
     let modal = document.getElementById('miloCoinShopModal');
     if (!modal) {
         modal = document.createElement('div');
@@ -11042,22 +11799,83 @@ async function openCoinShopModal() {
     body.replaceChildren(createSkeletonRows(4));
     modal.classList.remove('hidden');
 
+    let sectionTab = ['shop', 'referral'].includes(initialTab) ? initialTab : 'shop';
     let activeFilter = 'all';
     let wheelAngle = 0;
 
     const loadAll = async () => {
         try {
-            const [shopRes, wheelRes] = await Promise.all([
+            const [shopRes, wheelRes, refRes] = await Promise.all([
                 apiFetch('features.php?action=coin_shop'),
                 apiFetch('features.php?action=coin_wheel').catch(() => null),
+                apiFetch('features.php?action=referral').catch(() => null),
             ]);
 
             if (typeof updateTopbarWalletDisplay === 'function' && window.paymentsState) {
                 updateTopbarWalletDisplay(window.paymentsState.walletUzs || 0, shopRes.coins_balance || 0);
             }
 
-            const renderContent = (curShop, curWheel) => {
+            const renderContent = (curShop, curWheel, curRef = refRes) => {
                 body.textContent = '';
+
+                const mainTabs = document.createElement('div');
+                mainTabs.className = 'tabs';
+                mainTabs.style.gridTemplateColumns = '1fr 1fr';
+                mainTabs.style.marginBottom = '12px';
+                [
+                    ['shop', '🛍 Do\'kon'],
+                    ['referral', '🤝 Taklif (+30🪙)'],
+                ].forEach(([code, lbl]) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = `tab-btn${sectionTab === code ? ' active' : ''}`;
+                    b.textContent = lbl;
+                    b.onclick = () => {
+                        sectionTab = code;
+                        renderContent(curShop, curWheel, curRef);
+                    };
+                    mainTabs.appendChild(b);
+                });
+                body.appendChild(mainTabs);
+
+                if (sectionTab === 'referral') {
+                    const ref = curRef?.referral || {};
+                    const code = ref.code || (getSavedUser()?.username || '');
+                    const link = `${window.location.origin}/login.html?ref=${encodeURIComponent(code)}`;
+                    const card = document.createElement('div');
+                    card.className = 'verify-box';
+                    card.innerHTML = `
+                        <strong>🤝 Do'stlaringizni taklif qiling!</strong>
+                        <p class="muted" style="margin:0;font-size:0.84rem;">Har bir taklif qilingan do'st uchun sizga <strong>+${ref.inviter_bonus || 30} tanga</strong>, do'stingizga esa <strong>+${ref.friend_bonus || 20} tanga</strong> beriladi.</p>
+                        <div class="stat-item" style="text-align:left;padding:10px 12px;">
+                            <strong>Taklif qilingan do'stlar: ${ref.invited_count || 0} ta • Ishlab topildi: 🪙 ${ref.earned_coins_est || 0}</strong>
+                            <div class="muted" style="font-size:0.8rem;">Shaxsiy kodingiz: <code>@${code}</code></div>
+                        </div>`;
+                    const row = document.createElement('div');
+                    row.style.cssText = 'display:flex;gap:8px;margin-top:4px;';
+                    const inp = document.createElement('input');
+                    inp.type = 'text';
+                    inp.readOnly = true;
+                    inp.value = link;
+                    inp.style.flex = '1';
+                    const copyBtn = document.createElement('button');
+                    copyBtn.type = 'button';
+                    copyBtn.className = 'btn btn-primary btn-sm';
+                    copyBtn.textContent = 'Nusxalash';
+                    copyBtn.onclick = async () => {
+                        try {
+                            await navigator.clipboard.writeText(link);
+                            showToast('Taklif havolasi nusxalandi!');
+                        } catch {
+                            inp.select();
+                            showToast('Havolani belgilab nusxalang');
+                        }
+                    };
+                    row.append(inp, copyBtn);
+                    card.appendChild(row);
+                    body.appendChild(card);
+                    return;
+                }
 
                 // Omad Barabani Mini-O'yin banneri
                 const banner = document.createElement('div');
@@ -11231,3 +12049,1152 @@ async function openCoinShopModal() {
     await loadAll();
 }
 window.openCoinShopModal = openCoinShopModal;
+
+/* ---------------- Duet / Stitch Video Remiks Modali ---------------- */
+
+function openDuetStitchModal(post) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '440px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '10px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = `🎬 Duet / Stitch • @${post.username}`;
+    const closeB = document.createElement('button');
+    closeB.type = 'button';
+    closeB.className = 'btn btn-ghost btn-xs';
+    closeB.textContent = '×';
+    closeB.onclick = () => backdrop.remove();
+    hd.append(ttl, closeB);
+
+    const form = document.createElement('form');
+    form.className = 'verify-box';
+    const modeSel = document.createElement('select');
+    modeSel.className = 'lang-select';
+    const optD = new Option('Duet (Yonma-yon video)', 'duet');
+    const optS = new Option('Stitch (Videodan so\'ng davom ettirish)', 'stitch');
+    modeSel.append(optD, optS);
+
+    const cap = document.createElement('textarea');
+    cap.rows = 2;
+    cap.maxLength = 2000;
+    cap.placeholder = `@${post.username} videosiga javob izohingiz...`;
+
+    const fileLbl = document.createElement('label');
+    fileLbl.className = 'admin-field-label';
+    fileLbl.textContent = 'Javob videosini tanlang (MP4/WEBM, max 25 MB):';
+    const vInput = document.createElement('input');
+    vInput.type = 'file';
+    vInput.accept = 'video/mp4,video/webm';
+    vInput.required = true;
+
+    const sub = document.createElement('button');
+    sub.type = 'submit';
+    sub.className = 'btn btn-primary btn-sm';
+    sub.textContent = 'Remiksni joylash';
+
+    form.append(modeSel, cap, fileLbl, vInput, sub);
+    box.append(hd, form);
+    backdrop.appendChild(box);
+    document.body.appendChild(backdrop);
+
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        const vf = vInput.files[0];
+        if (!vf) return;
+        sub.disabled = true;
+        const fd = new FormData();
+        fd.append('content', cap.value.trim() || `${modeSel.value === 'duet' ? '🎬 Duet' : '✂ Stitch'} @${post.username} bilan`);
+        fd.append('remix_of_id', String(post.id));
+        fd.append('remix_mode', modeSel.value);
+        fd.append('video', vf);
+        try {
+            const res = await apiFetch('posts.php', { method: 'POST', body: fd });
+            backdrop.remove();
+            showToast('Video remiks joylandi!');
+            const feedList = document.getElementById('feedList');
+            if (feedList && document.body.dataset.page === 'feed' && res.post) {
+                feedList.prepend(createPostElement(res.post));
+            }
+        } catch (err) {
+            showToast(err.message);
+            sub.disabled = false;
+        }
+    };
+}
+window.openDuetStitchModal = openDuetStitchModal;
+
+/* ---------------- Milo Market (market.html) ---------------- */
+
+async function initMarketPage() {
+    const me = await initAuthenticatedShell();
+    if (!me) return;
+    if (!isFeatureOn('market_enabled')) {
+        renderDisabledFeaturePage('.shell-content', 'Milo Market o\'chirilgan', 'Administrator bo\'limni vaqtincha o\'chirib qo\'ygan.');
+        return;
+    }
+
+    const listEl = document.getElementById('marketList');
+    const ordersEl = document.getElementById('marketOrdersList');
+    const balInfo = document.getElementById('marketBalanceInfo');
+    const createBtn = document.getElementById('toggleCreateMarketBtn');
+    const couponsBtn = document.getElementById('manageCouponsBtn');
+    const createForm = document.getElementById('createMarketForm');
+    const qInput = document.getElementById('marketSearchInput');
+    const qBtn = document.getElementById('marketSearchBtn');
+    const tabs = document.querySelectorAll('[data-mkt-tab]');
+
+    let activeTab = 'all';
+    if (createBtn && createForm) {
+        createBtn.onclick = () => createForm.classList.toggle('hidden');
+    }
+    if (couponsBtn) {
+        couponsBtn.onclick = () => openCouponsManagerModal();
+    }
+
+    const loadMarket = async () => {
+        if (!listEl || !ordersEl) return;
+        const isOrders = activeTab === 'orders';
+        listEl.classList.toggle('hidden', isOrders);
+        ordersEl.classList.toggle('hidden', !isOrders);
+        const target = isOrders ? ordersEl : listEl;
+        target.replaceChildren(createSkeletonRows(2));
+
+        const q = encodeURIComponent(qInput?.value.trim() || '');
+        const itype = ['digital', 'physical'].includes(activeTab) ? `&item_type=${activeTab}` : '';
+        try {
+            const res = await apiFetch(`market.php?filter=${activeTab}&q=${q}${itype}`);
+            if (balInfo) {
+                balInfo.textContent = `Hamyon: ${Number(res.wallet_balance_uzs || 0).toLocaleString('uz-UZ')} so'm • Tangalar: 🪙 ${res.coins_balance || 0}`;
+            }
+
+            if (isOrders) {
+                const orders = Array.isArray(res.orders) ? res.orders : [];
+                ordersEl.textContent = '';
+                if (orders.length === 0) {
+                    ordersEl.appendChild(createEmptyState({ icon: 'wallet', title: 'Buyurtmalar yo\'q', subtitle: 'Marketdan xarid qilsangiz Escrow himoyasi shu yerda ko\'rinadi.', compact: true }));
+                    return;
+                }
+                orders.forEach((o) => {
+                    const row = document.createElement('div');
+                    row.className = 'admin-row';
+                    const info = document.createElement('div');
+                    const t = document.createElement('strong');
+                    t.textContent = `${o.item_title} (#${o.id})`;
+                    const sub = document.createElement('div');
+                    sub.className = 'muted';
+                    sub.style.fontSize = '0.82rem';
+                    const amtTxt = o.currency === 'coins' ? `🪙 ${o.amount}` : `${Number(o.amount).toLocaleString('uz-UZ')} so'm`;
+                    const statusMap = { escrow: '🛡 Escrowda', delivered: '📦 Yetkazildi', completed: '✅ Yakunlandi', cancelled: '❌ Bekor' };
+                    sub.textContent = `${o.is_buyer ? `Sotuvchi: @${o.seller_username}` : `Xaridor: @${o.buyer_username}`} • ${amtTxt} • ${statusMap[o.status] || o.status}`;
+                    info.append(t, sub);
+
+                    const acts = document.createElement('div');
+                    acts.className = 'admin-row-actions';
+                    if (o.is_buyer && isSafeUploadPath(o.digital_file_path)) {
+                        const dl = document.createElement('a');
+                        dl.href = o.digital_file_path;
+                        dl.target = '_blank';
+                        dl.className = 'btn btn-secondary btn-xs';
+                        dl.textContent = '📥 Faylni yuklash';
+                        acts.appendChild(dl);
+                    }
+                    if (!o.is_buyer && o.status === 'escrow') {
+                        const deliv = document.createElement('button');
+                        deliv.type = 'button';
+                        deliv.className = 'btn btn-primary btn-xs';
+                        deliv.textContent = 'Yetkazildi';
+                        deliv.onclick = async () => {
+                            await apiFetch('market.php', { method: 'POST', body: JSON.stringify({ sub_action: 'deliver', order_id: o.id }) });
+                            loadMarket();
+                        };
+                        acts.appendChild(deliv);
+                    }
+                    if (o.is_buyer && (o.status === 'escrow' || o.status === 'delivered')) {
+                        const conf = document.createElement('button');
+                        conf.type = 'button';
+                        conf.className = 'btn btn-primary btn-xs';
+                        conf.textContent = '✅ Qabul qildim';
+                        conf.onclick = async () => {
+                            try {
+                                const r = await apiFetch('market.php', { method: 'POST', body: JSON.stringify({ sub_action: 'confirm', order_id: o.id }) });
+                                showToast(r.message);
+                                loadMarket();
+                            } catch (err) { showToast(err.message); }
+                        };
+                        acts.appendChild(conf);
+                    }
+                    if (o.is_buyer && o.status === 'completed') {
+                        const revBtn = document.createElement('button');
+                        revBtn.type = 'button';
+                        revBtn.className = 'btn btn-secondary btn-xs';
+                        revBtn.textContent = o.my_rating ? `★ ${o.my_rating}/5 (Sharh)` : '★ Sharh qoldirish';
+                        revBtn.onclick = () => openMarketReviewModal(o, loadMarket);
+                        acts.appendChild(revBtn);
+                    }
+                    if (o.status === 'escrow') {
+                        const cnl = document.createElement('button');
+                        cnl.type = 'button';
+                        cnl.className = 'btn btn-ghost btn-xs btn-danger-text';
+                        cnl.textContent = 'Bekor qilish';
+                        cnl.onclick = async () => {
+                            try {
+                                const r = await apiFetch('market.php', { method: 'POST', body: JSON.stringify({ sub_action: 'cancel', order_id: o.id }) });
+                                showToast(r.message);
+                                loadMarket();
+                            } catch (err) { showToast(err.message); }
+                        };
+                        acts.appendChild(cnl);
+                    }
+                    row.append(info, acts);
+                    ordersEl.appendChild(row);
+                });
+                return;
+            }
+
+            const items = Array.isArray(res.items) ? res.items : [];
+            listEl.textContent = '';
+            if (items.length === 0) {
+                listEl.appendChild(createEmptyState({ icon: 'wallet', title: 'Hozircha e\'lonlar yo\'q', subtitle: '"+ E\'lon joylash" tugmasi orqali mahsulot yoki raqamli fayl qo\'shing!', compact: true }));
+                return;
+            }
+            items.forEach((it) => {
+                const card = document.createElement('div');
+                card.className = 'market-card';
+                if (isSafeUploadPath(it.image_path)) {
+                    const img = document.createElement('img');
+                    img.className = 'market-card-img';
+                    img.src = it.image_path;
+                    img.alt = it.title;
+                    card.appendChild(img);
+                }
+                const pill = document.createElement('span');
+                pill.className = 'verified-pill';
+                pill.textContent = `${it.item_type === 'digital' ? '📦 Raqamli' : (it.item_type === 'service' ? '🛠 Xizmat' : '🏷 Tovar')} • ${it.category}`;
+                const ttl = document.createElement('strong');
+                ttl.textContent = it.title;
+                const desc = document.createElement('div');
+                desc.className = 'muted';
+                desc.style.fontSize = '0.82rem';
+                desc.textContent = it.description;
+                const meta = document.createElement('div');
+                meta.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:0.8rem;';
+                meta.textContent = `Sotuvchi: @${it.seller_username} • Sotildi: ${it.sales_count}`;
+                if (Number(it.rating_count || 0) > 0) {
+                    const rPill = document.createElement('span');
+                    rPill.className = 'market-rating-pill';
+                    rPill.textContent = `★ ${it.rating_avg} (${it.rating_count})`;
+                    meta.appendChild(rPill);
+                }
+                const btns = document.createElement('div');
+                btns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;';
+
+                if (!it.is_mine) {
+                    if (Number(it.price_uzs) > 0) {
+                        const bu = document.createElement('button');
+                        bu.type = 'button';
+                        bu.className = 'btn btn-primary btn-xs';
+                        bu.textContent = `${Number(it.price_uzs).toLocaleString('uz-UZ')} so'm`;
+                        bu.onclick = () => openMarketCheckoutModal(it, 'uzs', () => {
+                            activeTab = 'orders';
+                            tabs.forEach((tb) => tb.classList.toggle('active', tb.dataset.mktTab === 'orders'));
+                            loadMarket();
+                        });
+                        btns.appendChild(bu);
+                    }
+                    if (Number(it.price_coins) > 0) {
+                        const bc = document.createElement('button');
+                        bc.type = 'button';
+                        bc.className = 'btn btn-secondary btn-xs';
+                        bc.textContent = `🪙 ${it.price_coins}`;
+                        bc.onclick = () => openMarketCheckoutModal(it, 'coins', () => {
+                            activeTab = 'orders';
+                            tabs.forEach((tb) => tb.classList.toggle('active', tb.dataset.mktTab === 'orders'));
+                            loadMarket();
+                        });
+                        btns.appendChild(bc);
+                    }
+                    const chatA = document.createElement('a');
+                    chatA.href = `messages.html?user_id=${it.seller_id}&username=${encodeURIComponent(it.seller_username)}`;
+                    chatA.className = 'btn btn-ghost btn-xs';
+                    chatA.textContent = '💬 Chat';
+                    btns.appendChild(chatA);
+                } else {
+                    const archB = document.createElement('button');
+                    archB.type = 'button';
+                    archB.className = 'btn btn-ghost btn-xs btn-danger-text';
+                    archB.textContent = 'Olib tashlash';
+                    archB.onclick = async () => {
+                        await apiFetch('market.php', { method: 'POST', body: JSON.stringify({ sub_action: 'archive', item_id: it.id }) });
+                        loadMarket();
+                    };
+                    btns.appendChild(archB);
+                }
+                if (isSafeUploadPath(it.digital_file_path)) {
+                    const dlA = document.createElement('a');
+                    dlA.href = it.digital_file_path;
+                    dlA.target = '_blank';
+                    dlA.className = 'btn btn-secondary btn-xs';
+                    dlA.textContent = `📥 ${it.digital_file_name || 'Fayl'}`;
+                    btns.appendChild(dlA);
+                }
+                card.append(pill, ttl, desc, meta, btns);
+                listEl.appendChild(card);
+            });
+        } catch (err) {
+            target.replaceChildren(createErrorState({ title: 'Market yuklanmadi', subtitle: err.message, onRetry: loadMarket, compact: true }));
+        }
+    };
+
+    tabs.forEach((t) => {
+        t.onclick = () => {
+            tabs.forEach((x) => x.classList.remove('active'));
+            t.classList.add('active');
+            activeTab = t.dataset.mktTab || 'all';
+            loadMarket();
+        };
+    });
+    if (qBtn) qBtn.onclick = loadMarket;
+    if (createForm) {
+        createForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const fd = new FormData();
+            fd.append('sub_action', 'create');
+            fd.append('title', document.getElementById('mktTitleInput').value.trim());
+            fd.append('description', document.getElementById('mktDescInput').value.trim());
+            fd.append('item_type', document.getElementById('mktTypeSelect').value);
+            fd.append('category', document.getElementById('mktCategoryInput').value.trim() || 'Umumiy');
+            fd.append('price_uzs', document.getElementById('mktPriceUzsInput').value || '0');
+            fd.append('price_coins', document.getElementById('mktPriceCoinsInput').value || '0');
+            const im = document.getElementById('mktImageFile').files[0];
+            const df = document.getElementById('mktDigitalFile').files[0];
+            if (im) fd.append('image', im);
+            if (df) fd.append('digital_file', df);
+            try {
+                const r = await apiFetch('market.php', { method: 'POST', body: fd });
+                createForm.reset();
+                createForm.classList.add('hidden');
+                showToast(r.message);
+                loadMarket();
+            } catch (err) { showToast(err.message); }
+        };
+    }
+    await loadMarket();
+}
+
+/* ---------------- Milo Events & QR Chiptalar (events.html) ---------------- */
+
+function createVisualQrSvg(code) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const size = 21;
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    svg.setAttribute('width', '180');
+    svg.setAttribute('height', '180');
+    svg.style.background = '#fff';
+    svg.style.padding = '10px';
+    svg.style.borderRadius = '12px';
+
+    let h = 2166136261;
+    for (let i = 0; i < code.length; i += 1) {
+        h ^= code.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    const drawCell = (x, y) => {
+        const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        r.setAttribute('x', String(x));
+        r.setAttribute('y', String(y));
+        r.setAttribute('width', '1');
+        r.setAttribute('height', '1');
+        r.setAttribute('fill', '#0B0E14');
+        svg.appendChild(r);
+    };
+    const isFinder = (x, y) => (x < 7 && y < 7) || (x >= size - 7 && y < 7) || (x < 7 && y >= size - 7);
+    const drawFinder = (ox, oy) => {
+        for (let dy = 0; dy < 7; dy += 1) {
+            for (let dx = 0; dx < 7; dx += 1) {
+                const border = dx === 0 || dx === 6 || dy === 0 || dy === 6;
+                const center = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
+                if (border || center) drawCell(ox + dx, oy + dy);
+            }
+        }
+    };
+    drawFinder(0, 0);
+    drawFinder(size - 7, 0);
+    drawFinder(0, size - 7);
+    for (let y = 0; y < size; y += 1) {
+        for (let x = 0; x < size; x += 1) {
+            if (isFinder(x, y)) continue;
+            h ^= (x * 31 + y * 17);
+            h = Math.imul(h, 16777619);
+            if ((h >>> 0) % 2 === 0) drawCell(x, y);
+        }
+    }
+    return svg;
+}
+
+async function initEventsPage() {
+    const me = await initAuthenticatedShell();
+    if (!me) return;
+    if (!isFeatureOn('events_enabled')) {
+        renderDisabledFeaturePage('.shell-content', 'Tadbirlar o\'chirilgan', 'Administrator bo\'limni vaqtincha o\'chirib qo\'ygan.');
+        return;
+    }
+
+    const listEl = document.getElementById('eventsList');
+    const toggleBtn = document.getElementById('toggleCreateEventBtn');
+    const createForm = document.getElementById('createEventForm');
+    const tabs = document.querySelectorAll('[data-evt-tab]');
+    const qrModal = document.getElementById('eventQrModal');
+    const qrTitle = document.getElementById('eventQrTitle');
+    const qrBody = document.getElementById('eventQrBody');
+    const closeQr = document.getElementById('closeEventQrBtn');
+    if (closeQr && qrModal) closeQr.onclick = () => qrModal.classList.add('hidden');
+    if (toggleBtn && createForm) toggleBtn.onclick = () => createForm.classList.toggle('hidden');
+
+    let activeTab = 'upcoming';
+    const openQrModal = (ev, ticket) => {
+        if (!qrModal || !qrTitle || !qrBody) return;
+        qrTitle.textContent = ev.title;
+        const p1 = document.createElement('p');
+        p1.className = 'muted';
+        p1.style.fontSize = '0.84rem';
+        p1.textContent = `${ev.starts_at} • ${ev.location_text || 'Onlayn'}`;
+        const codeEl = document.createElement('div');
+        codeEl.style.cssText = 'font-weight:800;font-size:1.05rem;margin-top:8px;letter-spacing:0.06em;';
+        codeEl.textContent = ticket.ticket_code;
+        const stEl = document.createElement('div');
+        stEl.className = 'verified-pill';
+        stEl.style.marginTop = '6px';
+        stEl.textContent = ticket.rsvp_status === 'checked_in' ? '✅ Check-in qilingan' : '🎟 Faol chipta';
+        qrBody.replaceChildren(createVisualQrSvg(ticket.ticket_code), codeEl, stEl, p1);
+        qrModal.classList.remove('hidden');
+    };
+
+    const loadEvents = async () => {
+        if (!listEl) return;
+        listEl.replaceChildren(createSkeletonRows(2));
+        try {
+            const res = await apiFetch(`events.php?filter=${activeTab}`);
+            const events = Array.isArray(res.events) ? res.events : [];
+            listEl.textContent = '';
+            if (events.length === 0) {
+                listEl.appendChild(createEmptyState({ icon: 'calendar', title: 'Tadbirlar yo\'q', subtitle: '"+ Tadbir ochish" tugmasi orqali yangi uchrashuv yoki vebinar yarating.', compact: true }));
+                return;
+            }
+            events.forEach((ev) => {
+                const card = document.createElement('div');
+                card.className = 'admin-row';
+                card.style.flexDirection = 'column';
+                card.style.alignItems = 'stretch';
+                card.style.gap = '8px';
+
+                if (isSafeUploadPath(ev.cover_path)) {
+                    const cov = document.createElement('img');
+                    cov.src = ev.cover_path;
+                    cov.style.cssText = 'width:100%;max-height:170px;object-fit:cover;border-radius:12px;';
+                    card.appendChild(cov);
+                }
+
+                const top = document.createElement('div');
+                top.className = 'dropdown-header';
+                const info = document.createElement('div');
+                const t = document.createElement('strong');
+                t.textContent = `${ev.event_type === 'online' ? '🌐 Online • ' : '📍 IRL • '}${ev.title}`;
+                const sub = document.createElement('div');
+                sub.className = 'muted';
+                sub.style.fontSize = '0.82rem';
+                const priceTxt = Number(ev.price_uzs) > 0 ? `${Number(ev.price_uzs).toLocaleString('uz-UZ')} so'm` : (Number(ev.price_coins) > 0 ? `🪙 ${ev.price_coins}` : 'Bepul');
+                sub.textContent = `📅 ${ev.starts_at} • ${ev.location_text || 'Onlayn'} • ${priceTxt} • Boradi: ${ev.going_count}`;
+                const desc = document.createElement('div');
+                desc.style.fontSize = '0.86rem';
+                desc.textContent = ev.description;
+                info.append(t, sub, desc);
+                top.appendChild(info);
+
+                const acts = document.createElement('div');
+                acts.className = 'admin-row-actions';
+                acts.style.flexWrap = 'wrap';
+                if (ev.my_ticket && ev.my_ticket.ticket_code) {
+                    const qrBtn = document.createElement('button');
+                    qrBtn.type = 'button';
+                    qrBtn.className = 'btn btn-primary btn-xs';
+                    qrBtn.textContent = `🎟 QR Chipta (${ev.my_ticket.ticket_code})`;
+                    qrBtn.onclick = () => openQrModal(ev, ev.my_ticket);
+                    acts.appendChild(qrBtn);
+                }
+                if (!ev.my_ticket || ev.my_ticket.rsvp_status === 'interested') {
+                    const isPaidEvt = (Number(ev.price_uzs) > 0 || Number(ev.price_coins) > 0) && !ev.is_organizer;
+                    let evtPromoInp = null;
+                    if (isPaidEvt) {
+                        evtPromoInp = document.createElement('input');
+                        evtPromoInp.type = 'text';
+                        evtPromoInp.placeholder = 'Promo-kod';
+                        evtPromoInp.style.cssText = 'width:110px;padding:4px 8px;font-size:0.78rem;';
+                        acts.appendChild(evtPromoInp);
+                    }
+                    const goBtn = document.createElement('button');
+                    goBtn.type = 'button';
+                    goBtn.className = 'btn btn-primary btn-xs';
+                    goBtn.textContent = Number(ev.price_uzs) > 0 ? `Chipta olish (${Number(ev.price_uzs).toLocaleString('uz-UZ')} so'm)` : (Number(ev.price_coins) > 0 ? `Chipta (🪙 ${ev.price_coins})` : '✓ Boraman (QR olish)');
+                    goBtn.onclick = async () => {
+                        try {
+                            const r = await apiFetch('events.php', {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                    sub_action: 'rsvp',
+                                    event_id: ev.id,
+                                    rsvp_status: 'going',
+                                    currency: Number(ev.price_coins) > 0 && Number(ev.price_uzs) === 0 ? 'coins' : 'uzs',
+                                    promo_code: evtPromoInp ? evtPromoInp.value.trim() : '',
+                                }),
+                            });
+                            showToast(r.message);
+                            loadEvents();
+                        } catch (err) { showToast(err.message); }
+                    };
+                    acts.appendChild(goBtn);
+                }
+                if (!ev.my_ticket) {
+                    const intBtn = document.createElement('button');
+                    intBtn.type = 'button';
+                    intBtn.className = 'btn btn-secondary btn-xs';
+                    intBtn.textContent = '⭐ Qiziqaman';
+                    intBtn.onclick = async () => {
+                        try {
+                            const r = await apiFetch('events.php', { method: 'POST', body: JSON.stringify({ sub_action: 'rsvp', event_id: ev.id, rsvp_status: 'interested' }) });
+                            showToast(r.message);
+                            loadEvents();
+                        } catch (err) { showToast(err.message); }
+                    };
+                    acts.appendChild(intBtn);
+                }
+                if (ev.is_organizer) {
+                    const chkBtn = document.createElement('button');
+                    chkBtn.type = 'button';
+                    chkBtn.className = 'btn btn-secondary btn-xs';
+                    chkBtn.textContent = '✅ Check-in';
+                    chkBtn.onclick = async () => {
+                        const code = await window.miloModal.prompt({
+                            title: 'Chipta kodini tekshirish (Check-in)',
+                            message: 'Mehmonning QR chipta kodini kiriting (masalan: MILO-EVT-...):',
+                            placeholder: 'MILO-EVT-...',
+                            required: true,
+                            confirmLabel: 'Tasdiqlash',
+                        });
+                        if (!code) return;
+                        try {
+                            const r = await apiFetch('events.php', { method: 'POST', body: JSON.stringify({ sub_action: 'checkin', event_id: ev.id, ticket_code: code.trim() }) });
+                            showToast(r.message);
+                            loadEvents();
+                        } catch (err) { showToast(err.message); }
+                    };
+                    acts.appendChild(chkBtn);
+                }
+                card.append(top, acts);
+                listEl.appendChild(card);
+            });
+        } catch (err) {
+            listEl.replaceChildren(createErrorState({ title: 'Tadbirlar yuklanmadi', subtitle: err.message, onRetry: loadEvents, compact: true }));
+        }
+    };
+
+    tabs.forEach((t) => {
+        t.onclick = () => {
+            tabs.forEach((x) => x.classList.remove('active'));
+            t.classList.add('active');
+            activeTab = t.dataset.evtTab || 'upcoming';
+            loadEvents();
+        };
+    });
+    if (createForm) {
+        createForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const fd = new FormData();
+            fd.append('sub_action', 'create');
+            fd.append('title', document.getElementById('evtTitleInput').value.trim());
+            fd.append('description', document.getElementById('evtDescInput').value.trim());
+            fd.append('event_type', document.getElementById('evtTypeSelect').value);
+            fd.append('starts_at', document.getElementById('evtStartsInput').value.replace('T', ' '));
+            fd.append('location_text', document.getElementById('evtLocationInput').value.trim());
+            fd.append('capacity', document.getElementById('evtCapInput').value || '0');
+            fd.append('price_uzs', document.getElementById('evtPriceUzsInput').value || '0');
+            fd.append('price_coins', document.getElementById('evtPriceCoinsInput').value || '0');
+            const cov = document.getElementById('evtCoverFile').files[0];
+            if (cov) fd.append('cover', cov);
+            try {
+                const r = await apiFetch('events.php', { method: 'POST', body: fd });
+                createForm.reset();
+                createForm.classList.add('hidden');
+                showToast(r.message);
+                loadEvents();
+            } catch (err) { showToast(err.message); }
+        };
+    }
+    await loadEvents();
+}
+
+/* ---------------- Milo Jobs (jobs.html) ---------------- */
+
+async function initJobsPage() {
+    const me = await initAuthenticatedShell();
+    if (!me) return;
+    if (!isFeatureOn('jobs_enabled')) {
+        renderDisabledFeaturePage('.shell-content', 'Milo Jobs o\'chirilgan', 'Administrator bo\'limni vaqtincha o\'chirib qo\'ygan.');
+        return;
+    }
+
+    const listEl = document.getElementById('jobsList');
+    const toggleBtn = document.getElementById('toggleCreateJobBtn');
+    const createForm = document.getElementById('createJobForm');
+    const qInput = document.getElementById('jobsSearchInput');
+    const qBtn = document.getElementById('jobsSearchBtn');
+    const tabs = document.querySelectorAll('[data-job-tab]');
+    const modal = document.getElementById('jobModal');
+    const mTitle = document.getElementById('jobModalTitle');
+    const mBody = document.getElementById('jobModalBody');
+    const mClose = document.getElementById('closeJobModalBtn');
+    if (mClose && modal) mClose.onclick = () => modal.classList.add('hidden');
+    if (toggleBtn && createForm) toggleBtn.onclick = () => createForm.classList.toggle('hidden');
+
+    let activeTab = 'all';
+
+    const openApplyModal = (job) => {
+        if (!modal || !mTitle || !mBody) return;
+        mTitle.textContent = `Ariza: ${job.title}`;
+        const f = document.createElement('form');
+        f.className = 'verify-box';
+        const note = document.createElement('textarea');
+        note.rows = 3;
+        note.required = true;
+        note.placeholder = 'Tajribangiz va nega siz mos ekansiz...';
+        const port = document.createElement('input');
+        port.type = 'url';
+        port.placeholder = 'Portfolio / GitHub havolasi (ixtiyoriy)';
+        const lbl = document.createElement('label');
+        lbl.className = 'admin-field-label';
+        lbl.textContent = 'CV fayl (PDF/DOCX, ixtiyoriy):';
+        const cv = document.createElement('input');
+        cv.type = 'file';
+        cv.accept = '.pdf,.doc,.docx,.txt';
+        const sub = document.createElement('button');
+        sub.type = 'submit';
+        sub.className = 'btn btn-primary btn-sm';
+        sub.textContent = 'Ariza yuborish';
+        f.append(note, port, lbl, cv, sub);
+        mBody.replaceChildren(f);
+        modal.classList.remove('hidden');
+
+        f.onsubmit = async (e) => {
+            e.preventDefault();
+            sub.disabled = true;
+            const fd = new FormData();
+            fd.append('sub_action', 'apply');
+            fd.append('job_id', String(job.id));
+            fd.append('cover_note', note.value.trim());
+            if (port.value.trim()) fd.append('portfolio_url', port.value.trim());
+            if (cv.files[0]) fd.append('cv', cv.files[0]);
+            try {
+                const r = await apiFetch('jobs.php', { method: 'POST', body: fd });
+                modal.classList.add('hidden');
+                showToast(r.message);
+                loadJobs();
+            } catch (err) {
+                showToast(err.message);
+                sub.disabled = false;
+            }
+        };
+    };
+
+    const openApplicationsModal = async (job) => {
+        if (!modal || !mTitle || !mBody) return;
+        mTitle.textContent = `Nomzodlar: ${job.title}`;
+        mBody.replaceChildren(createSkeletonRows(2));
+        modal.classList.remove('hidden');
+        try {
+            const res = await apiFetch(`jobs.php?job_id=${job.id}`);
+            const apps = Array.isArray(res.applications) ? res.applications : [];
+            mBody.textContent = '';
+            if (apps.length === 0) {
+                mBody.appendChild(createEmptyState({ icon: 'users', title: 'Hali arizalar yo\'q', compact: true }));
+                return;
+            }
+            apps.forEach((a) => {
+                const row = document.createElement('div');
+                row.className = 'admin-row';
+                row.style.flexDirection = 'column';
+                row.style.alignItems = 'stretch';
+                row.style.gap = '6px';
+                const hd = document.createElement('strong');
+                hd.textContent = `@${a.applicant_username} • ${a.status}`;
+                const nt = document.createElement('div');
+                nt.style.fontSize = '0.84rem';
+                nt.textContent = a.cover_note;
+                const acts = document.createElement('div');
+                acts.className = 'admin-row-actions';
+                if (a.portfolio_url) {
+                    const pa = document.createElement('a');
+                    pa.href = a.portfolio_url;
+                    pa.target = '_blank';
+                    pa.className = 'btn btn-ghost btn-xs';
+                    pa.textContent = '🔗 Portfolio';
+                    acts.appendChild(pa);
+                }
+                if (isSafeUploadPath(a.cv_path)) {
+                    const ca = document.createElement('a');
+                    ca.href = a.cv_path;
+                    ca.target = '_blank';
+                    ca.className = 'btn btn-secondary btn-xs';
+                    ca.textContent = `📄 ${a.cv_name || 'CV'}`;
+                    acts.appendChild(ca);
+                }
+                const shB = document.createElement('button');
+                shB.type = 'button';
+                shB.className = 'btn btn-primary btn-xs';
+                shB.textContent = '✓ Saralash';
+                shB.onclick = async () => {
+                    await apiFetch('jobs.php', { method: 'POST', body: JSON.stringify({ sub_action: 'update_application', application_id: a.id, status: 'shortlisted' }) });
+                    openApplicationsModal(job);
+                };
+                const rjB = document.createElement('button');
+                rjB.type = 'button';
+                rjB.className = 'btn btn-ghost btn-xs btn-danger-text';
+                rjB.textContent = 'Rad etish';
+                rjB.onclick = async () => {
+                    await apiFetch('jobs.php', { method: 'POST', body: JSON.stringify({ sub_action: 'update_application', application_id: a.id, status: 'rejected' }) });
+                    openApplicationsModal(job);
+                };
+                acts.append(shB, rjB);
+                row.append(hd, nt, acts);
+                mBody.appendChild(row);
+            });
+        } catch (err) { showToast(err.message); }
+    };
+
+    const loadJobs = async () => {
+        if (!listEl) return;
+        listEl.replaceChildren(createSkeletonRows(2));
+        const q = encodeURIComponent(qInput?.value.trim() || '');
+        try {
+            const res = await apiFetch(`jobs.php?type=${activeTab}&q=${q}`);
+            const jobs = Array.isArray(res.jobs) ? res.jobs : [];
+            listEl.textContent = '';
+            if (jobs.length === 0) {
+                listEl.appendChild(createEmptyState({ icon: 'note', title: 'E\'lonlar topilmadi', subtitle: '"+ E\'lon berish" orqali vakansiya yoki frilans buyurtma joylang.', compact: true }));
+                return;
+            }
+            jobs.forEach((j) => {
+                const row = document.createElement('div');
+                row.className = 'admin-row';
+                row.style.flexDirection = 'column';
+                row.style.alignItems = 'stretch';
+                row.style.gap = '6px';
+                const t = document.createElement('strong');
+                t.textContent = `${j.listing_type === 'freelance' ? '⚡ Frilans • ' : '💼 Vakansiya • '}${j.title}`;
+                const sub = document.createElement('div');
+                sub.className = 'muted';
+                sub.style.fontSize = '0.82rem';
+                sub.textContent = `${j.company_name || '@' + j.author_username} • ${j.budget_text || 'Kelishiladi'} • ${j.location_text || (j.remote_allowed ? 'Masofaviy' : '')}`;
+                const desc = document.createElement('div');
+                desc.style.fontSize = '0.86rem';
+                desc.textContent = j.description;
+                const acts = document.createElement('div');
+                acts.className = 'admin-row-actions';
+                if (j.is_mine) {
+                    const vb = document.createElement('button');
+                    vb.type = 'button';
+                    vb.className = 'btn btn-primary btn-xs';
+                    vb.textContent = `Arizalar (${j.applications_count})`;
+                    vb.onclick = () => openApplicationsModal(j);
+                    acts.appendChild(vb);
+                    if (j.status === 'open') {
+                        const cb = document.createElement('button');
+                        cb.type = 'button';
+                        cb.className = 'btn btn-ghost btn-xs btn-danger-text';
+                        cb.textContent = 'Yopish';
+                        cb.onclick = async () => {
+                            await apiFetch('jobs.php', { method: 'POST', body: JSON.stringify({ sub_action: 'close', job_id: j.id }) });
+                            loadJobs();
+                        };
+                        acts.appendChild(cb);
+                    }
+                } else if (j.has_applied) {
+                    const stPill = document.createElement('span');
+                    stPill.className = 'verified-pill';
+                    stPill.textContent = `✓ Ariza yuborilgan (${j.my_app_status || 'pending'})`;
+                    acts.appendChild(stPill);
+                } else {
+                    const apB = document.createElement('button');
+                    apB.type = 'button';
+                    apB.className = 'btn btn-primary btn-xs';
+                    apB.textContent = 'Ariza topshirish';
+                    apB.onclick = () => openApplyModal(j);
+                    acts.appendChild(apB);
+                }
+                row.append(t, sub, desc, acts);
+                listEl.appendChild(row);
+            });
+        } catch (err) {
+            listEl.replaceChildren(createErrorState({ title: 'Ishlar yuklanmadi', subtitle: err.message, onRetry: loadJobs, compact: true }));
+        }
+    };
+
+    tabs.forEach((t) => {
+        t.onclick = () => {
+            tabs.forEach((x) => x.classList.remove('active'));
+            t.classList.add('active');
+            activeTab = t.dataset.jobTab || 'all';
+            loadJobs();
+        };
+    });
+    if (qBtn) qBtn.onclick = loadJobs;
+    if (createForm) {
+        createForm.onsubmit = async (e) => {
+            e.preventDefault();
+            try {
+                const r = await apiFetch('jobs.php', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        sub_action: 'create',
+                        listing_type: document.getElementById('jobTypeSelect').value,
+                        company_name: document.getElementById('jobCompanyInput').value.trim(),
+                        title: document.getElementById('jobTitleInput').value.trim(),
+                        description: document.getElementById('jobDescInput').value.trim(),
+                        budget_text: document.getElementById('jobBudgetInput').value.trim(),
+                        location_text: document.getElementById('jobLocationInput').value.trim(),
+                        remote_allowed: document.getElementById('jobRemoteCheck').checked,
+                    }),
+                });
+                createForm.reset();
+                createForm.classList.add('hidden');
+                showToast(r.message);
+                loadJobs();
+            } catch (err) { showToast(err.message); }
+        };
+    }
+    await loadJobs();
+}
+
+async function openCouponsManagerModal() {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '500px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '10px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = '🏷 Chegirma Promo-kodlarim';
+    const cls = document.createElement('button');
+    cls.type = 'button';
+    cls.className = 'btn btn-ghost btn-xs';
+    cls.textContent = '×';
+    cls.onclick = () => backdrop.remove();
+    hd.append(ttl, cls);
+
+    const form = document.createElement('form');
+    form.className = 'verify-box';
+    const row1 = document.createElement('div');
+    row1.className = 'schedule-row';
+    const cInp = document.createElement('input');
+    cInp.type = 'text';
+    cInp.required = true;
+    cInp.maxLength = 24;
+    cInp.placeholder = 'KOD (masalan: BAHOR20)';
+    cInp.style.flex = '1';
+    const pctInp = document.createElement('input');
+    pctInp.type = 'number';
+    pctInp.min = '5';
+    pctInp.max = '80';
+    pctInp.value = '15';
+    pctInp.placeholder = 'Chegirma %';
+    pctInp.style.width = '100px';
+    row1.append(cInp, pctInp);
+
+    const row2 = document.createElement('div');
+    row2.className = 'schedule-row';
+    const tgtSel = document.createElement('select');
+    tgtSel.className = 'lang-select';
+    tgtSel.style.flex = '1';
+    tgtSel.append(new Option('Market + Tadbirlar', 'all'), new Option('Faqat Market', 'market'), new Option('Faqat Tadbirlar', 'event'));
+    const maxInp = document.createElement('input');
+    maxInp.type = 'number';
+    maxInp.min = '0';
+    maxInp.placeholder = 'Limit (0 = cheksiz)';
+    maxInp.style.flex = '1';
+    row2.append(tgtSel, maxInp);
+
+    const subBtn = document.createElement('button');
+    subBtn.type = 'submit';
+    subBtn.className = 'btn btn-primary btn-sm';
+    subBtn.textContent = '+ Kupon yaratish';
+    form.append(row1, row2, subBtn);
+
+    const listWrap = document.createElement('div');
+    listWrap.className = 'admin-list';
+    listWrap.style.marginTop = '12px';
+
+    const loadCoupons = async () => {
+        listWrap.replaceChildren(createSkeletonRows(2));
+        try {
+            const res = await apiFetch('features.php?action=coupons');
+            const arr = Array.isArray(res.coupons) ? res.coupons : [];
+            listWrap.textContent = '';
+            if (!arr.length) {
+                listWrap.appendChild(createEmptyState({ icon: 'sparkles', title: 'Kuponlar yo\'q', subtitle: 'Mijozlar uchun chegirma promo-kodi yarating.', compact: true }));
+                return;
+            }
+            arr.forEach((c) => {
+                const r = document.createElement('div');
+                r.className = 'admin-row';
+                const inf = document.createElement('div');
+                const infTitle = document.createElement('strong');
+                infTitle.textContent = `${c.code} — -${c.discount_percent}%`;
+                const infSub = document.createElement('div');
+                infSub.className = 'muted';
+                infSub.style.fontSize = '0.78rem';
+                infSub.textContent = `${c.target_type} • Ishlatildi: ${c.used_count}${c.max_uses > 0 ? '/' + c.max_uses : ''} • ${c.is_active ? '✅ Faol' : '⏸ Pauza'}`;
+                inf.append(infTitle, infSub);
+                const acts = document.createElement('div');
+                acts.className = 'admin-row-actions';
+                const tgl = document.createElement('button');
+                tgl.type = 'button';
+                tgl.className = 'btn btn-ghost btn-xs';
+                tgl.textContent = c.is_active ? 'Pauza' : 'Yoqish';
+                tgl.onclick = async () => {
+                    await apiFetch('features.php?action=coupons', { method: 'POST', body: JSON.stringify({ sub_action: 'toggle', coupon_id: c.id }) });
+                    loadCoupons();
+                };
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'btn btn-ghost btn-xs btn-danger-text';
+                del.textContent = 'O\'chirish';
+                del.onclick = async () => {
+                    await apiFetch('features.php?action=coupons', { method: 'POST', body: JSON.stringify({ sub_action: 'delete', coupon_id: c.id }) });
+                    loadCoupons();
+                };
+                acts.append(tgl, del);
+                r.append(inf, acts);
+                listWrap.appendChild(r);
+            });
+        } catch (err) {
+            listWrap.textContent = err.message;
+        }
+    };
+
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        subBtn.disabled = true;
+        try {
+            const r = await apiFetch('features.php?action=coupons', {
+                method: 'POST',
+                body: JSON.stringify({
+                    sub_action: 'create',
+                    code: cInp.value.trim().toUpperCase(),
+                    discount_percent: Number(pctInp.value || 10),
+                    target_type: tgtSel.value,
+                    max_uses: Number(maxInp.value || 0),
+                }),
+            });
+            showToast(r.message);
+            form.reset();
+            pctInp.value = '15';
+            loadCoupons();
+        } catch (err) {
+            showToast(err.message);
+        } finally {
+            subBtn.disabled = false;
+        }
+    };
+
+    box.append(hd, form, listWrap);
+    backdrop.appendChild(box);
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    document.body.appendChild(backdrop);
+    loadCoupons();
+}
+
+function openMarketCheckoutModal(item, currency, onBought) {
+    const basePrice = currency === 'coins' ? Number(item.price_coins) : Number(item.price_uzs);
+    const fmt = (val) => currency === 'coins' ? `🪙 ${val}` : `${Number(val).toLocaleString('uz-UZ')} so'm`;
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '420px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '8px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = `🛒 Xarid — ${item.title}`;
+    const cls = document.createElement('button');
+    cls.type = 'button';
+    cls.className = 'btn btn-ghost btn-xs';
+    cls.textContent = '×';
+    cls.onclick = () => backdrop.remove();
+    hd.append(ttl, cls);
+
+    const form = document.createElement('form');
+    form.className = 'verify-box';
+
+    const sumEl = document.createElement('div');
+    sumEl.className = 'stat-item';
+    sumEl.style.textAlign = 'left';
+    const sumTitle = document.createElement('strong');
+    sumTitle.textContent = `To'lov: ${fmt(basePrice)}`;
+    const sumSub = document.createElement('div');
+    sumSub.className = 'muted';
+    sumSub.style.fontSize = '0.78rem';
+    sumSub.textContent = `Escrow xavfsiz bitim • Sotuvchi: @${item.seller_username}`;
+    sumEl.append(sumTitle, sumSub);
+
+    const promoRow = document.createElement('div');
+    promoRow.style.cssText = 'display:flex;gap:6px;';
+    const pInp = document.createElement('input');
+    pInp.type = 'text';
+    pInp.placeholder = 'Promo-kod (ixtiyoriy)';
+    pInp.style.flex = '1';
+    const pChkBtn = document.createElement('button');
+    pChkBtn.type = 'button';
+    pChkBtn.className = 'btn btn-secondary btn-sm';
+    pChkBtn.textContent = 'Tekshirish';
+    promoRow.append(pInp, pChkBtn);
+
+    const pInfo = document.createElement('div');
+    pInfo.className = 'muted hidden';
+    pInfo.style.fontSize = '0.8rem';
+
+    pChkBtn.onclick = async () => {
+        const code = pInp.value.trim().toUpperCase();
+        if (!code) return;
+        pChkBtn.disabled = true;
+        try {
+            const v = await apiFetch(`features.php?action=coupons&validate=${encodeURIComponent(code)}&creator_id=${item.seller_id}&target_type=market&price=${basePrice}`);
+            pInfo.textContent = `✓ ${v.code} (-${v.discount_percent}%): Yangi narx ${fmt(v.final_price)}`;
+            pInfo.classList.remove('hidden');
+        } catch (err) {
+            pInfo.textContent = `⚠ ${err.message}`;
+            pInfo.classList.remove('hidden');
+        } finally {
+            pChkBtn.disabled = false;
+        }
+    };
+
+    const noteInp = document.createElement('input');
+    noteInp.type = 'text';
+    noteInp.maxLength = 240;
+    noteInp.placeholder = 'Manzil yoki sotuvchiga izoh (ixtiyoriy)';
+
+    const payBtn = document.createElement('button');
+    payBtn.type = 'submit';
+    payBtn.className = 'btn btn-primary btn-block';
+    payBtn.textContent = `Escrow orqali to'lash (${fmt(basePrice)})`;
+
+    form.append(sumEl, promoRow, pInfo, noteInp, payBtn);
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        payBtn.disabled = true;
+        try {
+            const r = await apiFetch('market.php', {
+                method: 'POST',
+                body: JSON.stringify({
+                    sub_action: 'buy',
+                    item_id: item.id,
+                    currency,
+                    promo_code: pInp.value.trim(),
+                    buyer_note: noteInp.value.trim(),
+                }),
+            });
+            showToast(r.message);
+            backdrop.remove();
+            if (onBought) onBought();
+        } catch (err) {
+            showToast(err.message);
+            payBtn.disabled = false;
+        }
+    };
+
+    box.append(hd, form);
+    backdrop.appendChild(box);
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    document.body.appendChild(backdrop);
+}
+
+function openMarketReviewModal(order, onSaved) {
+    let rating = Number(order.my_rating || 5);
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    const box = document.createElement('div');
+    box.className = 'card modal-box';
+    box.style.maxWidth = '400px';
+
+    const hd = document.createElement('div');
+    hd.className = 'dropdown-header';
+    hd.style.marginBottom = '10px';
+    const ttl = document.createElement('strong');
+    ttl.textContent = `★ Baholash — ${order.item_title}`;
+    const cls = document.createElement('button');
+    cls.type = 'button';
+    cls.className = 'btn btn-ghost btn-xs';
+    cls.textContent = '×';
+    cls.onclick = () => backdrop.remove();
+    hd.append(ttl, cls);
+
+    const form = document.createElement('form');
+    form.className = 'verify-box';
+    const starRow = document.createElement('div');
+    starRow.className = 'star-rate-row';
+    const renderStars = () => {
+        starRow.textContent = '';
+        [1, 2, 3, 4, 5].forEach((n) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `star-rate-btn${n <= rating ? ' active' : ''}`;
+            b.textContent = `${n}★`;
+            b.onclick = () => { rating = n; renderStars(); };
+            starRow.appendChild(b);
+        });
+    };
+    renderStars();
+
+    const cInp = document.createElement('textarea');
+    cInp.rows = 3;
+    cInp.maxLength = 500;
+    cInp.value = order.my_review || '';
+    cInp.placeholder = 'Mahsulot sifati haqida sharh yozing (ixtiyoriy)...';
+
+    const sub = document.createElement('button');
+    sub.type = 'submit';
+    sub.className = 'btn btn-primary btn-sm';
+    sub.textContent = 'Sharhni saqlash';
+
+    form.append(starRow, cInp, sub);
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        sub.disabled = true;
+        try {
+            const r = await apiFetch('market.php', {
+                method: 'POST',
+                body: JSON.stringify({ sub_action: 'review', order_id: order.id, rating, comment: cInp.value.trim() }),
+            });
+            showToast(r.message);
+            backdrop.remove();
+            if (onSaved) onSaved();
+        } catch (err) {
+            showToast(err.message);
+            sub.disabled = false;
+        }
+    };
+
+    box.append(hd, form);
+    backdrop.appendChild(box);
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+    document.body.appendChild(backdrop);
+}

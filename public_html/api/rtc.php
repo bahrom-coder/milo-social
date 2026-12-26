@@ -134,6 +134,31 @@ try {
             handleStreamLeaveGuest($pdo, $userId, $input);
             break;
 
+        case 'stream_toggle_screen':
+            if ($method !== 'POST') jsonError('POST metodi kerak', 405);
+            handleStreamToggleScreen($pdo, $userId, $input);
+            break;
+
+        case 'stream_assign_mod':
+            if ($method !== 'POST') jsonError('POST metodi kerak', 405);
+            handleStreamAssignMod($pdo, $userId, $input);
+            break;
+
+        case 'stream_kick_user':
+            if ($method !== 'POST') jsonError('POST metodi kerak', 405);
+            handleStreamKickUser($pdo, $userId, $input);
+            break;
+
+        case 'stream_delete_comment':
+            if ($method !== 'POST') jsonError('POST metodi kerak', 405);
+            handleStreamDeleteComment($pdo, $userId, $input);
+            break;
+
+        case 'stream_save_vod':
+            if ($method !== 'POST') jsonError('POST metodi kerak', 405);
+            handleStreamSaveVod($pdo, $userId, $input);
+            break;
+
         // --- Umumiy WebRTC SDP/ICE signal ---
         case 'signal':
             if ($method !== 'POST') jsonError('POST metodi kerak', 405);
@@ -365,7 +390,8 @@ function fetchStreamWithUsers(PDO $pdo, int $streamId, int $viewerId = 0): ?arra
                 c.username AS challenger_username, c.avatar_path AS challenger_avatar,
                 g.username AS guest_username, g.avatar_path AS guest_avatar,
                 (SELECT COUNT(*) FROM stream_tickets stc WHERE stc.stream_id = s.id) AS tickets_count,
-                EXISTS(SELECT 1 FROM stream_tickets st WHERE st.stream_id = s.id AND st.buyer_id = :tkt_uid) AS has_ticket
+                EXISTS(SELECT 1 FROM stream_tickets st WHERE st.stream_id = s.id AND st.buyer_id = :tkt_uid) AS has_ticket,
+                EXISTS(SELECT 1 FROM live_stream_moderators lsm WHERE lsm.stream_id = s.id AND lsm.user_id = :mod_uid) AS is_moderator
          FROM live_streams s
          INNER JOIN users u ON u.id = s.host_id
          LEFT JOIN users c ON c.id = s.challenger_id
@@ -373,7 +399,7 @@ function fetchStreamWithUsers(PDO $pdo, int $streamId, int $viewerId = 0): ?arra
          WHERE s.id = :id
          LIMIT 1"
     );
-    $stmt->execute([':tkt_uid' => max(0, $viewerId), ':id' => $streamId]);
+    $stmt->execute([':tkt_uid' => max(0, $viewerId), ':mod_uid' => max(0, $viewerId), ':id' => $streamId]);
     $row = $stmt->fetch();
     return $row ?: null;
 }
@@ -425,11 +451,15 @@ function formatStreamPayload(array $r, int $userId): array
         'goal_percent'        => $goalPercent,
         'goal_reached'        => $goalTarget > 0 && $goalCurrent >= $goalTarget,
         'status'              => (string) $r['status'],
+        'screen_sharing'      => (bool) ((int) ($r['screen_sharing'] ?? 0)),
+        'vod_post_id'         => ($r['vod_post_id'] ?? null) !== null ? (int) $r['vod_post_id'] : null,
+        'vod_video_path'      => ($r['vod_video_path'] ?? null) !== null ? (string) $r['vod_video_path'] : null,
         'viewers_count'       => (int) $r['viewers_count'],
         'started_at'          => (string) ($r['started_at'] ?? ''),
         'is_host'             => $hostId === $userId,
         'is_challenger'       => $challengerId !== null && $challengerId === $userId,
         'is_guest'            => $guestId !== null && $guestId === $userId,
+        'is_moderator'        => $hostId === $userId || !empty($r['is_moderator']),
     ];
 }
 
@@ -630,6 +660,11 @@ function handleStreamJoin(PDO $pdo, array $user, array $input): never
     $challengerId = (int) ($stream['challenger_id'] ?? 0);
     if (isBlockedBetween($pdo, $userId, $hostId) || ($challengerId > 0 && isBlockedBetween($pdo, $userId, $challengerId))) {
         jsonError('Bu efirga kirib bo\'lmaydi', 403);
+    }
+    $banSt = $pdo->prepare("SELECT kind FROM live_stream_bans WHERE stream_id = :sid AND user_id = :uid LIMIT 1");
+    $banSt->execute([':sid' => $streamId, ':uid' => $userId]);
+    if ($banSt->fetchColumn() === 'kick') {
+        jsonError('Siz bu jonli efirdan chetlashtirilgansiz', 403);
     }
     if (!hasStreamAccess($pdo, $stream, $userId)) {
         $tp = (int) ($stream['ticket_price_uzs'] ?? 0);
@@ -1128,6 +1163,12 @@ function handleStreamPoll(PDO $pdo, int $userId): never
     if (isBlockedBetween($pdo, $userId, $hostId)) {
         jsonError('Bu efir ma\'lumotlariga kirish taqiqlangan', 403);
     }
+    $banSt = $pdo->prepare('SELECT kind FROM live_stream_bans WHERE stream_id = :sid AND user_id = :uid LIMIT 1');
+    $banSt->execute([':sid' => $streamId, ':uid' => $userId]);
+    $banKind = (string) ($banSt->fetchColumn() ?: '');
+    if ($banKind === 'kick') {
+        jsonError('Siz efirdan chiqarilgansiz', 403);
+    }
     if (!hasStreamAccess($pdo, $stream, $userId)) {
         jsonError('Pullik efir oqimini olish uchun avval chipta sotib oling', 402);
     }
@@ -1193,12 +1234,19 @@ function handleStreamPoll(PDO $pdo, int $userId): never
         'created_at'         => (string) $r['created_at'],
     ], $gStmt->fetchAll());
 
+    $modSt = $pdo->prepare(
+        'SELECT u.id, u.username FROM live_stream_moderators lsm INNER JOIN users u ON u.id = lsm.user_id WHERE lsm.stream_id = :sid'
+    );
+    $modSt->execute([':sid' => $streamId]);
+
     jsonResponse([
-        'success'  => true,
-        'stream'   => formatStreamPayload($stream, $userId),
-        'signals'  => $signals,
-        'comments' => $comments,
-        'gifts'    => $gifts,
+        'success'    => true,
+        'stream'     => formatStreamPayload($stream, $userId),
+        'signals'    => $signals,
+        'comments'   => $comments,
+        'gifts'      => $gifts,
+        'moderators' => $modSt->fetchAll(),
+        'is_muted'   => $banKind === 'mute',
     ]);
 }
 
@@ -1221,6 +1269,11 @@ function handleStreamComment(PDO $pdo, int $userId, array $input): never
     }
     if (isBlockedBetween($pdo, $userId, (int) $stream['host_id'])) {
         jsonError('Bu efirga izoh yozib bo\'lmaydi', 403);
+    }
+    $banSt = $pdo->prepare('SELECT kind FROM live_stream_bans WHERE stream_id = :sid AND user_id = :uid LIMIT 1');
+    $banSt->execute([':sid' => $streamId, ':uid' => $userId]);
+    if ($banSt->fetchColumn()) {
+        jsonError('Moderator tomonidan efir chatidan cheklangansiz', 403);
     }
     if (!hasStreamAccess($pdo, $stream, $userId)) {
         jsonError('Pullik efirda yozish uchun avval chipta sotib oling', 402);
@@ -1449,4 +1502,114 @@ function handleStreamLeaveGuest(PDO $pdo, int $userId, array $input): never
         'stream'  => $updated ? formatStreamPayload($updated, $userId) : null,
         'message' => 'Mehmon efirdan uzildi',
     ]);
+}
+
+function canModerateStream(PDO $pdo, int $streamId, int $userId): bool
+{
+    $st = $pdo->prepare('SELECT host_id FROM live_streams WHERE id = :id LIMIT 1');
+    $st->execute([':id' => $streamId]);
+    $hostId = (int) $st->fetchColumn();
+    if ($hostId <= 0) return false;
+    if ($hostId === $userId) return true;
+    $mod = $pdo->prepare('SELECT 1 FROM live_stream_moderators WHERE stream_id = :sid AND user_id = :uid LIMIT 1');
+    $mod->execute([':sid' => $streamId, ':uid' => $userId]);
+    return (bool) $mod->fetchColumn();
+}
+
+function handleStreamToggleScreen(PDO $pdo, int $userId, array $input): never
+{
+    $streamId = (int) ($input['stream_id'] ?? 0);
+    if ($streamId <= 0) jsonError('stream_id kerak', 422);
+
+    $st = $pdo->prepare('SELECT host_id, screen_sharing FROM live_streams WHERE id = :id LIMIT 1');
+    $st->execute([':id' => $streamId]);
+    $row = $st->fetch();
+    if (!$row || (int) $row['host_id'] !== $userId) jsonError('Faqat efir egasi ekran ulasha oladi', 403);
+
+    $next = isset($input['screen_sharing']) ? (!empty($input['screen_sharing']) ? 1 : 0) : ((int) $row['screen_sharing'] === 1 ? 0 : 1);
+    $pdo->prepare('UPDATE live_streams SET screen_sharing = :ss WHERE id = :id')->execute([':ss' => $next, ':id' => $streamId]);
+    $updated = fetchStreamWithUsers($pdo, $streamId, $userId);
+    jsonResponse(['success' => true, 'screen_sharing' => $next === 1, 'stream' => $updated ? formatStreamPayload($updated, $userId) : null]);
+}
+
+function handleStreamAssignMod(PDO $pdo, int $userId, array $input): never
+{
+    $streamId   = (int) ($input['stream_id'] ?? 0);
+    $targetUser = ltrim(trim((string) ($input['username'] ?? '')), '@');
+    $targetId   = (int) ($input['target_user_id'] ?? 0);
+    if ($streamId <= 0 || ($targetUser === '' && $targetId <= 0)) {
+        jsonError('stream_id va username kerak', 422);
+    }
+
+    $st = $pdo->prepare('SELECT host_id FROM live_streams WHERE id = :id LIMIT 1');
+    $st->execute([':id' => $streamId]);
+    if ((int) $st->fetchColumn() !== $userId) jsonError('Faqat efir egasi moderator tayinlay oladi', 403);
+
+    if ($targetId <= 0) {
+        $uSt = $pdo->prepare('SELECT id FROM users WHERE username = :u LIMIT 1');
+        $uSt->execute([':u' => $targetUser]);
+        $targetId = (int) $uSt->fetchColumn();
+    }
+    if ($targetId <= 0 || $targetId === $userId) jsonError('To\'g\'ri foydalanuvchi topilmadi', 404);
+
+    $pdo->prepare('INSERT IGNORE INTO live_stream_moderators (stream_id, user_id, assigned_by) VALUES (:sid, :uid, :by)')
+        ->execute([':sid' => $streamId, ':uid' => $targetId, ':by' => $userId]);
+    jsonResponse(['success' => true, 'message' => 'Moderator tayinlandi!']);
+}
+
+function handleStreamKickUser(PDO $pdo, int $userId, array $input): never
+{
+    $streamId = (int) ($input['stream_id'] ?? 0);
+    $targetId = (int) ($input['target_user_id'] ?? 0);
+    $kind     = strtolower(trim((string) ($input['kind'] ?? 'mute')));
+    if (!in_array($kind, ['mute', 'kick'], true)) $kind = 'mute';
+    if ($streamId <= 0 || $targetId <= 0) jsonError('stream_id va target_user_id kerak', 422);
+    if (!canModerateStream($pdo, $streamId, $userId)) jsonError('Moderator huquqi yo\'q', 403);
+
+    $st = $pdo->prepare('SELECT host_id FROM live_streams WHERE id = :id LIMIT 1');
+    $st->execute([':id' => $streamId]);
+    if ((int) $st->fetchColumn() === $targetId) jsonError('Efir egasini cheklab bo\'lmaydi', 422);
+
+    $pdo->prepare(
+        'INSERT INTO live_stream_bans (stream_id, user_id, banned_by, kind) VALUES (:sid, :uid, :by, :k)
+         ON DUPLICATE KEY UPDATE kind = VALUES(kind), banned_by = VALUES(banned_by)'
+    )->execute([':sid' => $streamId, ':uid' => $targetId, ':by' => $userId, ':k' => $kind]);
+
+    jsonResponse(['success' => true, 'message' => $kind === 'kick' ? 'Foydalanuvchi efirdan chiqarildi' : 'Foydalanuvchi chatdan o\'chirildi']);
+}
+
+function handleStreamDeleteComment(PDO $pdo, int $userId, array $input): never
+{
+    $streamId  = (int) ($input['stream_id'] ?? 0);
+    $commentId = (int) ($input['comment_id'] ?? 0);
+    if ($streamId <= 0 || $commentId <= 0) jsonError('stream_id va comment_id kerak', 422);
+    if (!canModerateStream($pdo, $streamId, $userId)) jsonError('Moderator huquqi yo\'q', 403);
+
+    $pdo->prepare('DELETE FROM live_comments WHERE id = :cid AND stream_id = :sid')->execute([':cid' => $commentId, ':sid' => $streamId]);
+    jsonResponse(['success' => true]);
+}
+
+function handleStreamSaveVod(PDO $pdo, int $userId, array $input): never
+{
+    $streamId = (int) ($input['stream_id'] ?? 0);
+    $caption  = trim((string) ($input['caption'] ?? ''));
+    if ($streamId <= 0) jsonError('stream_id kerak', 422);
+
+    $st = $pdo->prepare('SELECT id, host_id, title, vod_post_id FROM live_streams WHERE id = :id LIMIT 1');
+    $st->execute([':id' => $streamId]);
+    $stream = $st->fetch();
+    if (!$stream || (int) $stream['host_id'] !== $userId) jsonError('Faqat efir egasi yozuvni saqlay oladi', 403);
+
+    $hasVideo  = isset($_FILES['video']) && is_array($_FILES['video']) && (int) ($_FILES['video']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+    $videoPath = $hasVideo ? saveUploadedMedia($_FILES['video'], 'video') : null;
+    $postText  = $caption !== '' ? $caption : ("🎥 Jonli efir yozuvi (VOD): " . (string) $stream['title']);
+
+    $pdo->prepare("INSERT INTO posts (user_id, content, video_path, status, visibility) VALUES (:uid, :cnt, :vp, 'published', 'public')")
+        ->execute([':uid' => $userId, ':cnt' => mb_substr($postText, 0, 2000, 'UTF-8'), ':vp' => $videoPath]);
+    $postId = (int) $pdo->lastInsertId();
+
+    $pdo->prepare('UPDATE live_streams SET vod_post_id = :pid, vod_video_path = COALESCE(:vp, vod_video_path) WHERE id = :sid')
+        ->execute([':pid' => $postId, ':vp' => $videoPath, ':sid' => $streamId]);
+
+    jsonResponse(['success' => true, 'post_id' => $postId, 'vod_video_path' => $videoPath, 'message' => 'Efir yozuvi lentaga joylandi!'], 201);
 }

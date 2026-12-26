@@ -1,10 +1,16 @@
 package uz.socialmvp.app.ui.shop
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -59,6 +65,7 @@ class CoinShopActivity : AppCompatActivity() {
         binding.chipShopAll.setOnClickListener { setFilter("all") }
         binding.chipShopFrames.setOnClickListener { setFilter("frame") }
         binding.chipShopBadges.setOnClickListener { setFilter("badge") }
+        binding.chipShopReferral.setOnClickListener { showReferralDialog() }
 
         renderPreviewHeader()
         updateFilterChips()
@@ -198,6 +205,49 @@ class CoinShopActivity : AppCompatActivity() {
             }
             binding.progressShop.visibility = View.GONE
             busy = false
+        }
+    }
+
+    private fun showReferralDialog() {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching { api.getReferral() }
+                .onSuccess { res ->
+                    val box = LinearLayout(this@CoinShopActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(36, 20, 36, 12)
+                    }
+                    val ref = res.referral
+                    val refHeader = TextView(this@CoinShopActivity).apply {
+                        text = "🔥 Streak: ${res.streakDays} kun • ⭐ Karma: ${res.karmaPoints}\n" +
+                            "🤝 Taklif kodingiz: @${ref?.code ?: tokenManager.getUsername().orEmpty()} " +
+                            "(Takliflar: ${ref?.invitedCount ?: 0} ta • +${ref?.inviterBonus ?: 30}🪙/do'st)"
+                        textSize = 14f
+                        setPadding(0, 0, 0, 16)
+                    }
+                    box.addView(refHeader)
+
+                    val copyBtn = Button(this@CoinShopActivity).apply {
+                        text = "📋 Taklif kodini nusxalash"
+                        isAllCaps = false
+                        setOnClickListener {
+                            val code = ref?.code ?: tokenManager.getUsername().orEmpty()
+                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Milo Taklif", code))
+                            Toast.makeText(this@CoinShopActivity, "Kod nusxalandi: $code", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    box.addView(copyBtn)
+
+                    AlertDialog.Builder(this@CoinShopActivity)
+                        .setTitle("🤝 Do'stlarni taklif qilish")
+                        .setView(box)
+                        .setNegativeButton("Yopish", null)
+                        .show()
+                }
+                .onFailure {
+                    Toast.makeText(this@CoinShopActivity, RetrofitClient.parseError(it, "Yuklanmadi"), Toast.LENGTH_SHORT).show()
+                }
         }
     }
 

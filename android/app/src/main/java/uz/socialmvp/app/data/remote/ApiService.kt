@@ -94,6 +94,12 @@ interface ApiService {
     ): AuthResponse
 
     @POST("api/auth.php")
+    suspend fun submitVerificationRequest(
+        @Query("action") action: String = "verification_request",
+        @Body request: VerificationRequestBody
+    ): BaseResponse
+
+    @POST("api/auth.php")
     suspend fun toggle2fa(
         @Query("action") action: String = "toggle_2fa"
     ): Toggle2faResponse
@@ -156,6 +162,8 @@ interface ApiService {
         @Part("quiz_options") quizOptions: RequestBody? = null,
         @Part("quiz_answer_idx") quizAnswerIdx: RequestBody? = null,
         @Part("quiz_reward_coins") quizRewardCoins: RequestBody? = null,
+        @Part("remix_of_id") remixOfId: RequestBody? = null,
+        @Part("remix_mode") remixMode: RequestBody? = null,
         @Part images: List<MultipartBody.Part> = emptyList(),
         @Part video: MultipartBody.Part? = null,
         @Part audio: MultipartBody.Part? = null
@@ -254,6 +262,7 @@ interface ApiService {
         @Query("user_id") userId: Int? = null,
         @Query("username") username: String? = null,
         @Query("tab") tab: String = "posts",
+        @Query("collection") collection: String? = null,
         @Query("limit") limit: Int = 10,
         @Query("offset") offset: Int = 0
     ): ProfileResponse
@@ -278,6 +287,12 @@ interface ApiService {
     suspend fun getFollowRequests(
         @Query("action") action: String = "requests"
     ): FollowRequestsResponse
+
+    @GET("api/follow.php")
+    suspend fun getFollowList(
+        @Query("user_id") userId: Int,
+        @Query("type") type: String = "followers"
+    ): FollowListResponse
 
     @POST("api/follow.php")
     suspend fun respondFollowRequest(
@@ -324,6 +339,7 @@ interface ApiService {
         @Part("reply_to_id") replyToId: RequestBody? = null,
         @Part("sticker_code") stickerCode: RequestBody? = null,
         @Part("ttl_seconds") ttlSeconds: RequestBody? = null,
+        @Part("is_view_once") isViewOnce: RequestBody? = null,
         @Part image: MultipartBody.Part? = null,
         @Part audio: MultipartBody.Part? = null,
         @Part videoNote: MultipartBody.Part? = null,
@@ -567,7 +583,9 @@ interface ApiService {
     ): NotesResponse
 
     @GET("api/analytics.php")
-    suspend fun getAnalytics(): AnalyticsResponse
+    suspend fun getAnalytics(
+        @Query("days") days: Int = 7
+    ): AnalyticsResponse
 
     @GET("api/spaces.php")
     suspend fun getSpaces(): SpacesResponse
@@ -755,6 +773,18 @@ interface ApiService {
         @Query("q") q: String = "",
         @Query("filter") filter: String = "all"
     ): AdminUsersResponse
+
+    @GET("api/admin.php")
+    suspend fun getAdminVerificationRequests(
+        @Query("action") action: String = "verification_requests",
+        @Query("status") status: String = "pending"
+    ): AdminVerificationListResponse
+
+    @POST("api/admin.php")
+    suspend fun reviewAdminVerification(
+        @Query("action") action: String = "review_verification",
+        @Body request: AdminReviewVerificationRequest
+    ): BaseResponse
 
     @GET("api/admin.php")
     suspend fun getAdminPosts(
@@ -1094,4 +1124,154 @@ interface ApiService {
         @Query("action") action: String = "coin_wheel",
         @Body request: Map<String, String> = mapOf("sub_action" to "spin")
     ): CoinWheelResponse
+
+    // --- Mega Feature Pack Routes ---
+    @GET("api/auth.php")
+    suspend fun exportUserData(
+        @Query("action") action: String = "export_data"
+    ): ExportDataResponse
+
+    @POST("api/messages.php")
+    suspend fun viewOnceMessage(
+        @Query("action") action: String = "view_once",
+        @Body request: ViewOnceOpenRequest
+    ): ViewOnceOpenResponse
+
+    @POST("api/messages.php")
+    suspend fun startChatGame(
+        @Query("action") action: String = "game_start",
+        @Body request: ChatGameStartRequest
+    ): SendMessageResponse
+
+    @POST("api/messages.php")
+    suspend fun moveChatGame(
+        @Query("action") action: String = "game_move",
+        @Body request: ChatGameMoveRequest
+    ): ChatGameMoveResponse
+
+    @POST("api/rtc.php")
+    suspend fun toggleStreamScreen(
+        @Query("action") action: String = "stream_toggle_screen",
+        @Body request: StreamIdRequest
+    ): StreamToggleScreenResponse
+
+    @POST("api/rtc.php")
+    suspend fun assignStreamMod(
+        @Query("action") action: String = "stream_assign_mod",
+        @Body request: StreamAssignModRequest
+    ): BaseResponse
+
+    @POST("api/rtc.php")
+    suspend fun kickStreamUser(
+        @Query("action") action: String = "stream_kick_user",
+        @Body request: StreamKickUserRequest
+    ): BaseResponse
+
+    @POST("api/rtc.php")
+    suspend fun deleteStreamComment(
+        @Query("action") action: String = "stream_delete_comment",
+        @Body request: StreamDeleteCommentRequest
+    ): BaseResponse
+
+    @POST("api/rtc.php")
+    suspend fun saveStreamVod(
+        @Query("action") action: String = "stream_save_vod",
+        @Body request: StreamSaveVodRequest
+    ): StreamSaveVodResponse
+
+    @GET("api/market.php")
+    suspend fun getMarket(
+        @Query("filter") filter: String = "all",
+        @Query("item_type") itemType: String = "",
+        @Query("q") q: String = ""
+    ): MarketListResponse
+
+    @Multipart
+    @POST("api/market.php")
+    suspend fun createMarketItem(
+        @Part("sub_action") subAction: RequestBody,
+        @Part("title") title: RequestBody,
+        @Part("description") description: RequestBody,
+        @Part("category") category: RequestBody,
+        @Part("item_type") itemType: RequestBody,
+        @Part("price_uzs") priceUzs: RequestBody,
+        @Part("price_coins") priceCoins: RequestBody,
+        @Part("stock_count") stockCount: RequestBody,
+        @Part image: MultipartBody.Part? = null,
+        @Part digitalFile: MultipartBody.Part? = null
+    ): MarketActionResponse
+
+    @POST("api/market.php")
+    suspend fun marketAction(
+        @Body request: MarketActionRequest
+    ): MarketActionResponse
+
+    @GET("api/events.php")
+    suspend fun getEvents(
+        @Query("filter") filter: String = "upcoming",
+        @Query("event_id") eventId: Int = 0
+    ): EventsListResponse
+
+    @Multipart
+    @POST("api/events.php")
+    suspend fun createEvent(
+        @Part("sub_action") subAction: RequestBody,
+        @Part("title") title: RequestBody,
+        @Part("description") description: RequestBody,
+        @Part("event_type") eventType: RequestBody,
+        @Part("location_text") locationText: RequestBody,
+        @Part("starts_at") startsAt: RequestBody,
+        @Part("capacity") capacity: RequestBody,
+        @Part("price_uzs") priceUzs: RequestBody,
+        @Part("price_coins") priceCoins: RequestBody,
+        @Part cover: MultipartBody.Part? = null
+    ): MarketActionResponse
+
+    @POST("api/events.php")
+    suspend fun eventRsvp(
+        @Body request: EventActionRequest
+    ): EventRsvpResponse
+
+    @POST("api/events.php")
+    suspend fun eventAction(
+        @Body request: EventActionRequest
+    ): BaseResponse
+
+    @GET("api/jobs.php")
+    suspend fun getJobs(
+        @Query("type") type: String = "all",
+        @Query("q") q: String = "",
+        @Query("job_id") jobId: Int = 0
+    ): JobsListResponse
+
+    @POST("api/jobs.php")
+    suspend fun jobAction(
+        @Body request: JobActionRequest
+    ): MarketActionResponse
+
+    @Multipart
+    @POST("api/jobs.php")
+    suspend fun applyJob(
+        @Part("sub_action") subAction: RequestBody,
+        @Part("job_id") jobId: RequestBody,
+        @Part("cover_note") coverNote: RequestBody,
+        @Part("portfolio_url") portfolioUrl: RequestBody? = null,
+        @Part cv: MultipartBody.Part? = null
+    ): BaseResponse
+
+    @GET("api/features.php")
+    suspend fun getReferral(
+        @Query("action") action: String = "referral"
+    ): ReferralResponse
+
+    @GET("api/features.php")
+    suspend fun getCoupons(
+        @Query("action") action: String = "coupons"
+    ): CouponsListResponse
+
+    @POST("api/features.php")
+    suspend fun couponAction(
+        @Query("action") action: String = "coupons",
+        @Body request: CouponActionRequest
+    ): BaseResponse
 }

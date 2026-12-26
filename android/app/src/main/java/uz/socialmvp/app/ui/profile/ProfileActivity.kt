@@ -3,12 +3,19 @@ package uz.socialmvp.app.ui.profile
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.google.gson.GsonBuilder
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -22,11 +29,14 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import uz.socialmvp.app.R
 import uz.socialmvp.app.data.local.TokenManager
 import uz.socialmvp.app.data.model.AnswerAmaRequest
 import uz.socialmvp.app.data.model.AskAmaRequest
 import uz.socialmvp.app.data.model.BlockRequest
+import uz.socialmvp.app.data.model.BookmarkCollectionDto
 import uz.socialmvp.app.data.model.BookmarkRequest
+import uz.socialmvp.app.data.model.VerificationRequestBody
 import uz.socialmvp.app.data.model.BuyCoinsRequest
 import uz.socialmvp.app.data.model.ConfirmSandboxRequest
 import uz.socialmvp.app.data.model.CreateNoteRequest
@@ -38,17 +48,21 @@ import uz.socialmvp.app.data.model.FollowRequest
 import uz.socialmvp.app.data.model.LikeRequest
 import uz.socialmvp.app.data.model.Post
 import uz.socialmvp.app.data.model.PostIdRequest
+import uz.socialmvp.app.data.model.ProfileStats
 import uz.socialmvp.app.data.model.ReportRequest
 import uz.socialmvp.app.data.model.RespondFollowRequest
 import uz.socialmvp.app.data.model.RevokeSessionRequest
 import uz.socialmvp.app.data.model.SendSmsCodeRequest
+import uz.socialmvp.app.data.model.User
 import uz.socialmvp.app.data.model.VerifyEmailRequest
 import uz.socialmvp.app.data.model.VerifyPhoneRequest
 import uz.socialmvp.app.data.model.VoteNoteRequest
 import uz.socialmvp.app.data.remote.RetrofitClient
 import uz.socialmvp.app.databinding.ActivityProfileBinding
 import uz.socialmvp.app.ui.admin.AdminActivity
+import uz.socialmvp.app.ui.common.SheetAction
 import uz.socialmvp.app.ui.common.showFullscreenImageViewer
+import uz.socialmvp.app.ui.common.showModernBottomSheet
 import uz.socialmvp.app.ui.detail.PostDetailActivity
 import uz.socialmvp.app.ui.feed.PostAdapter
 import uz.socialmvp.app.ui.messages.MessagesActivity
@@ -56,6 +70,7 @@ import uz.socialmvp.app.ui.rtc.CallActivity
 import uz.socialmvp.app.ui.shop.CoinShopActivity
 import uz.socialmvp.app.ui.shop.ShopStyleHelper
 import uz.socialmvp.app.util.QrBitmapHelper
+import uz.socialmvp.app.util.UploadHelper
 import java.io.File
 
 class ProfileActivity : AppCompatActivity() {
@@ -67,15 +82,30 @@ class ProfileActivity : AppCompatActivity() {
     private var targetUserId: Int? = null
     private var targetUsername: String? = null
     private var currentBio: String = ""
+    private var activeProfileTab: String = "posts"
+    private var activeSavedCollection: String = ""
+    private var savedCollections: List<BookmarkCollectionDto> = emptyList()
+    private var smsVerifyEnabled: Boolean = false
+    private var loadedUser: User? = null
+    private var loadedStats: ProfileStats? = null
     private var posts = mutableListOf<Post>()
     private var pendingAvatarFile: File? = null
     private var pendingAvatarMime: String? = null
+    private var pendingCoverFile: File? = null
+    private var pendingCoverMime: String? = null
     private var reloadOnNextResume: Boolean = false
 
     private val avatarPicker =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
             if (uri != null) {
                 prepareAvatarFile(uri)
+            }
+        }
+
+    private val coverPicker =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+            if (uri != null) {
+                prepareCoverFile(uri)
             }
         }
 
@@ -129,21 +159,65 @@ class ProfileActivity : AppCompatActivity() {
         binding.recyclerProfilePosts.layoutManager = LinearLayoutManager(this)
         binding.recyclerProfilePosts.adapter = postAdapter
 
+        binding.tabProfilePosts.setOnClickListener { selectProfileTab("posts") }
+        binding.tabProfileMedia.setOnClickListener { selectProfileTab("media") }
+        binding.tabProfileSaved.setOnClickListener { selectProfileTab("saved") }
+        binding.tabProfileArchived.setOnClickListener { selectProfileTab("archived") }
+        binding.tvSavedCollectionFilter.setOnClickListener { showSavedCollectionPicker() }
+
+        updateTabPills()
         loadProfile()
+    }
+
+    private fun selectProfileTab(tab: String) {
+        if (activeProfileTab == tab) return
+        activeProfileTab = tab
+        if (tab != "saved") activeSavedCollection = ""
+        updateTabPills()
+        loadProfile()
+    }
+
+    private fun updateTabPills() {
+        val white = 0xFFFFFFFF.toInt()
+        val normal = ContextCompat.getColor(this, R.color.text_primary)
+        listOf(
+            binding.tabProfilePosts to "posts",
+            binding.tabProfileMedia to "media",
+            binding.tabProfileSaved to "saved",
+            binding.tabProfileArchived to "archived"
+        ).forEach { (tv, code) ->
+            val on = activeProfileTab == code
+            tv.setBackgroundResource(if (on) R.drawable.bg_pill_blue else R.drawable.bg_chip_soft)
+            tv.setTextColor(if (on) white else normal)
+        }
     }
 
     private fun loadProfile() {
         val api = RetrofitClient.getApiService(tokenManager)
         lifecycleScope.launch {
+            runCatching {
+                smsVerifyEnabled = api.getAuthConfig().smsRequiredOnRegister
+            }
             try {
                 val res = api.getProfile(
                     userId = targetUserId,
                     username = targetUsername,
+                    tab = activeProfileTab,
+                    collection = if (activeProfileTab == "saved" && activeSavedCollection.isNotBlank()) activeSavedCollection else null,
                     limit = 20,
                     offset = 0
                 )
                 val user = res.user
                 val stats = res.stats
+                loadedUser = user
+                loadedStats = stats
+                savedCollections = res.bookmarkCollections
+                binding.tvSavedCollectionFilter.visibility = if (stats.isSelf && activeProfileTab == "saved") View.VISIBLE else View.GONE
+                binding.tvSavedCollectionFilter.text = if (activeSavedCollection.isBlank()) {
+                    "📁 To'plam: Barchasi ▾"
+                } else {
+                    "📁 To'plam: $activeSavedCollection ▾"
+                }
                 currentBio = user.bio.orEmpty()
 
                 val verifiedTag = if (user.emailVerified || user.phoneVerified) " ✓" else ""
@@ -164,82 +238,67 @@ class ProfileActivity : AppCompatActivity() {
                 binding.tvPostsCount.text = stats.postsCount.toString()
                 binding.tvFollowersCount.text = stats.followersCount.toString()
                 binding.tvFollowingCount.text = stats.followingCount.toString()
-                binding.tvStats.text =
-                    "Postlar: ${stats.postsCount}  •  Obunachilar: ${stats.followersCount}  •  Obunalar: ${stats.followingCount}"
+                binding.llStatFollowers.setOnClickListener { showFollowListDialog(user.id, "followers", "@${user.username} obunachilari") }
+                binding.llStatFollowing.setOnClickListener { showFollowListDialog(user.id, "following", "@${user.username} obunalari") }
+
+                if (!user.coverPath.isNullOrBlank()) {
+                    val coverUrl = RetrofitClient.resolveUrl(user.coverPath, tokenManager)
+                    binding.ivProfileCover.visibility = View.VISIBLE
+                    binding.ivProfileCover.load(coverUrl) { crossfade(true) }
+                    binding.ivProfileCover.setOnClickListener {
+                        if (stats.isSelf) showEditProfileDialog() else showFullscreenImageViewer(coverUrl, "@${user.username}")
+                    }
+                } else {
+                    binding.ivProfileCover.visibility = View.GONE
+                    binding.profileCoverWrap.setOnClickListener {
+                        if (stats.isSelf) showEditProfileDialog()
+                    }
+                }
+                binding.tvEditCoverHint.visibility = if (stats.isSelf) View.VISIBLE else View.GONE
 
                 if (!user.avatarPath.isNullOrBlank()) {
                     val avUrl = RetrofitClient.resolveUrl(user.avatarPath, tokenManager)
                     binding.ivProfileAvatar.load(avUrl) {
                         transformations(CircleCropTransformation())
-                        placeholder(uz.socialmvp.app.R.drawable.ic_avatar_default)
-                        error(uz.socialmvp.app.R.drawable.ic_avatar_default)
+                        placeholder(R.drawable.ic_avatar_default)
+                        error(R.drawable.ic_avatar_default)
                     }
                     binding.ivProfileAvatar.setOnClickListener {
                         showFullscreenImageViewer(avUrl, "@${user.username}")
                     }
                 } else {
-                    binding.ivProfileAvatar.setImageResource(uz.socialmvp.app.R.drawable.ic_avatar_default)
+                    binding.ivProfileAvatar.setImageResource(R.drawable.ic_avatar_default)
                     binding.ivProfileAvatar.setOnClickListener(null)
                 }
                 ShopStyleHelper.applyAvatarFrame(binding.ivProfileAvatar, user.equippedFrame, borderDp = 3)
 
+                binding.tabProfileSaved.visibility = if (stats.isSelf) View.VISIBLE else View.GONE
+                binding.tabProfileArchived.visibility = if (stats.isSelf) View.VISIBLE else View.GONE
+
                 if (stats.isSelf) {
                     tokenManager.setEquippedFrame(user.equippedFrame)
                     tokenManager.setEquippedBadge(user.equippedBadge)
-                    binding.otherActionsRow.visibility = View.GONE
-                    binding.btnEditProfile.visibility = View.VISIBLE
-                    binding.btnVerifyEmail.visibility = if (!user.email.isNullOrBlank() && !user.emailVerified) View.VISIBLE else View.GONE
-                    binding.btnVerifyPhone.visibility = if (!user.phoneVerified) View.VISIBLE else View.GONE
-                    binding.btnVerifyPhone.setOnClickListener { startPhoneVerification(user.phone) }
-                    binding.btnToggle2fa.visibility = View.VISIBLE
-                    binding.btnToggle2fa.text = if (user.twoFactorEnabled) "2FA: Yoqiq" else "2FA: O'chiq"
-                    binding.btnToggle2fa.setOnClickListener { toggleTwoFactor() }
-                    binding.btnEditProfile.setOnClickListener { showEditProfileDialog() }
-                    binding.btnVerifyEmail.setOnClickListener { startEmailVerification() }
-
-                    binding.selfToolsRow.visibility = View.VISIBLE
-                    binding.btnTogglePrivate.text = if (user.isPrivate) "🔒 Yopiq" else "🌐 Ochiq"
-                    binding.btnTogglePrivate.setOnClickListener { togglePrivate() }
-                    binding.btnFollowRequests.text =
-                        if (stats.pendingRequestsCount > 0) "So'rov (${stats.pendingRequestsCount})" else "So'rovlar"
-                    binding.btnFollowRequests.setOnClickListener { showFollowRequestsDialog() }
-                    binding.btnAnalytics.setOnClickListener { showAnalyticsDialog() }
-                    binding.btnSessions.setOnClickListener { showSessionsDialog() }
-                    binding.btnVipSettings.text =
-                        if (user.vipMonthlyUzs > 0) "👑 VIP: ${user.vipMonthlyUzs} so'm" else "👑 VIP narxi"
-                    binding.btnVipSettings.setOnClickListener { showVipPriceDialog(user.vipMonthlyUzs) }
-                    binding.btnPayouts.setOnClickListener { showPayoutDialog() }
-                    binding.btnAskAma.visibility = View.GONE
-                    binding.btnAmaInbox.visibility = View.VISIBLE
-                    binding.btnAmaInbox.text = if (stats.unansweredAmasCount > 0) "🎭 AMA (${stats.unansweredAmasCount})" else "🎭 AMA"
-                    binding.btnAmaInbox.setOnClickListener { showAmaInboxDialog(user.id) }
-                    binding.btnProfileWallet.visibility = View.VISIBLE
-                    binding.btnProfileWallet.text = "💳 ${user.walletBalanceUzs} so'm"
-                    binding.btnProfileWallet.setOnClickListener { showWalletDialog() }
-                    binding.btnAdminPanel.visibility = if (user.role == "admin") View.VISIBLE else View.GONE
-                    binding.btnAdminPanel.setOnClickListener {
-                        startActivity(Intent(this@ProfileActivity, AdminActivity::class.java))
-                    }
                     tokenManager.saveRole(user.role)
+                    binding.otherActionsRow.visibility = View.GONE
+                    binding.selfActionsRow.visibility = View.VISIBLE
+                    binding.btnProfileWalletChip.visibility = View.VISIBLE
+                    binding.btnProfileWalletChip.text = "💳 ${user.walletBalanceUzs} so'm"
+                    binding.btnProfileWalletChip.setOnClickListener { showWalletDialog() }
+                    binding.btnProfileMenu.visibility = View.VISIBLE
+                    binding.btnProfileMenu.setOnClickListener { showSelfToolsSheet(user, stats) }
+                    binding.btnEditProfile.setOnClickListener { showEditProfileDialog() }
+                    binding.btnAnalytics.setOnClickListener { showAnalyticsDialog() }
+                    binding.btnProfileMoreSelf.setOnClickListener { showSelfToolsSheet(user, stats) }
                 } else {
-                    binding.btnEditProfile.visibility = View.GONE
-                    binding.btnVerifyEmail.visibility = View.GONE
-                    binding.btnVerifyPhone.visibility = View.GONE
-                    binding.btnToggle2fa.visibility = View.GONE
-                    binding.selfToolsRow.visibility = View.GONE
-                    binding.btnAmaInbox.visibility = View.GONE
-                    binding.btnProfileWallet.visibility = View.GONE
-                    binding.btnAdminPanel.visibility = View.GONE
-                    binding.btnAskAma.visibility = View.VISIBLE
-                    binding.btnAskAma.setOnClickListener { showAskAmaDialog(user.id, user.username) }
+                    binding.selfActionsRow.visibility = View.GONE
+                    binding.btnProfileWalletChip.visibility = View.GONE
+                    binding.btnProfileMenu.visibility = View.GONE
                     binding.otherActionsRow.visibility = View.VISIBLE
                     binding.btnFollow.text = when {
                         stats.isFollowing -> "Obunadasiz"
                         stats.hasPendingRequest -> "So'rov yuborildi"
                         else -> "Obuna bo'lish"
                     }
-                    binding.btnBlockUser.text = if (stats.isBlocked) "Blokdan chiqarish" else "Bloklash"
-
                     binding.btnFollow.setOnClickListener { toggleFollow(user.id) }
                     binding.btnMessageUser.setOnClickListener {
                         startActivity(
@@ -247,26 +306,9 @@ class ProfileActivity : AppCompatActivity() {
                                 .putExtra(MessagesActivity.EXTRA_USER_ID, user.id)
                         )
                     }
-                    binding.btnCallAudio.setOnClickListener {
-                        startActivity(
-                            Intent(this@ProfileActivity, CallActivity::class.java)
-                                .putExtra(CallActivity.EXTRA_ROLE, "caller")
-                                .putExtra(CallActivity.EXTRA_CALL_TYPE, "audio")
-                                .putExtra(CallActivity.EXTRA_USER_ID, user.id)
-                                .putExtra(CallActivity.EXTRA_PEER_NAME, user.username)
-                        )
-                    }
-                    binding.btnCallVideo.setOnClickListener {
-                        startActivity(
-                            Intent(this@ProfileActivity, CallActivity::class.java)
-                                .putExtra(CallActivity.EXTRA_ROLE, "caller")
-                                .putExtra(CallActivity.EXTRA_CALL_TYPE, "video")
-                                .putExtra(CallActivity.EXTRA_USER_ID, user.id)
-                                .putExtra(CallActivity.EXTRA_PEER_NAME, user.username)
-                        )
-                    }
-                    binding.btnBlockUser.setOnClickListener { toggleBlock(user.id) }
-                    binding.btnReportUser.setOnClickListener { reportUser(user.id) }
+                    binding.btnAskAma.setOnClickListener { showAskAmaDialog(user.id, user.username) }
+                    binding.btnOtherMore.setOnClickListener { showOtherUserMoreSheet(user, stats) }
+
                     if (user.vipMonthlyUzs > 0) {
                         binding.btnSubscribeVip.visibility = View.VISIBLE
                         binding.btnSubscribeVip.text = if (user.isVipSubscribed) {
@@ -305,12 +347,148 @@ class ProfileActivity : AppCompatActivity() {
         }
     }
 
+    private fun showSelfToolsSheet(user: User, stats: ProfileStats) {
+        val actions = mutableListOf(
+            SheetAction("💳", "Hamyon va To'lovlar", "Balans: ${user.walletBalanceUzs} so'm • ${user.coinsBalance} 🪙") {
+                showWalletDialog()
+            },
+            SheetAction("🪙", "Tanga do'koni", "Ramkalar, belgilar va tangalar") {
+                reloadOnNextResume = true
+                startActivity(Intent(this, CoinShopActivity::class.java))
+            },
+            SheetAction("💸", "Pul yechish (Payout)", "Kartaga mablag' yechish so'rovi") {
+                showPayoutDialog()
+            },
+            SheetAction(
+                "👑",
+                if (user.vipMonthlyUzs > 0) "VIP narxi: ${user.vipMonthlyUzs} so'm / oy" else "VIP Fan Club narxi",
+                "Obunachilar uchun yopiq kontent narxi"
+            ) {
+                showVipPriceDialog(user.vipMonthlyUzs)
+            },
+            SheetAction(
+                "🎭",
+                if (stats.unansweredAmasCount > 0) "AMA Savollar (${stats.unansweredAmasCount})" else "AMA Quti",
+                "Anonim savollarga javob berish"
+            ) {
+                showAmaInboxDialog(user.id)
+            },
+            SheetAction(
+                "🔔",
+                if (stats.pendingRequestsCount > 0) "Obuna so'rovlari (${stats.pendingRequestsCount})" else "Obuna so'rovlari"
+            ) {
+                showFollowRequestsDialog()
+            },
+            SheetAction(
+                if (user.isPrivate) "🔒" else "🌐",
+                if (user.isPrivate) "Profil: Yopiq (Private)" else "Profil: Ochiq (Public)",
+                "Maxfiylik rejimini almashtirish"
+            ) {
+                togglePrivate()
+            },
+            SheetAction(
+                "🛡",
+                if (user.twoFactorEnabled) "2FA Himoya: Yoqiq" else "2FA Himoya: O'chiq",
+                "Kirishda qo'shimcha tasdiqlash kodi"
+            ) {
+                toggleTwoFactor()
+            },
+            SheetAction("📱", "Faol seanslar & Arxiv (JSON)", "Qurilmalarni boshqarish va ma'lumot yuklash") {
+                showSessionsDialog()
+            }
+        )
+        if (!user.email.isNullOrBlank() && !user.emailVerified) {
+            actions.add(SheetAction("✉", "Emailni tasdiqlash", user.email) { startEmailVerification() })
+        }
+        if (smsVerifyEnabled && !user.phoneVerified) {
+            actions.add(SheetAction("📲", "Telefon raqamni tasdiqlash", "SMS kod orqali") { startPhoneVerification(user.phone) })
+        }
+        if (!user.emailVerified && user.verificationStatus != "verified") {
+            val vSub = when (user.verificationStatus) {
+                "pending" -> "Arizangiz ko'rib chiqilmoqda"
+                "rejected" -> "Rad etilgan — qayta yuborish"
+                else -> "Profilingizga tasdiq belgisini olish"
+            }
+            actions.add(SheetAction("✓", "Ko'k belgi so'rash", vSub) {
+                if (user.verificationStatus == "pending") {
+                    Toast.makeText(this, "Arizangiz moderatorlar tomonidan ko'rib chiqilmoqda", Toast.LENGTH_SHORT).show()
+                } else {
+                    showVerificationRequestDialog()
+                }
+            })
+        }
+        if (user.role == "admin") {
+            actions.add(SheetAction("🛡", "Admin Panel", "Tizim va foydalanuvchilar boshqaruvi") {
+                startActivity(Intent(this, AdminActivity::class.java))
+            })
+        }
+        showModernBottomSheet("@${user.username} • Vositalar", "Sozlamalar va yaratuvchi imkoniyatlari", actions)
+    }
+
+    private fun showOtherUserMoreSheet(user: User, stats: ProfileStats) {
+        val actions = mutableListOf(
+            SheetAction("📞", "Audio qo'ng'iroq") {
+                startActivity(
+                    Intent(this, CallActivity::class.java)
+                        .putExtra(CallActivity.EXTRA_ROLE, "caller")
+                        .putExtra(CallActivity.EXTRA_CALL_TYPE, "audio")
+                        .putExtra(CallActivity.EXTRA_USER_ID, user.id)
+                        .putExtra(CallActivity.EXTRA_PEER_NAME, user.username)
+                )
+            },
+            SheetAction("📹", "Video qo'ng'iroq") {
+                startActivity(
+                    Intent(this, CallActivity::class.java)
+                        .putExtra(CallActivity.EXTRA_ROLE, "caller")
+                        .putExtra(CallActivity.EXTRA_CALL_TYPE, "video")
+                        .putExtra(CallActivity.EXTRA_USER_ID, user.id)
+                        .putExtra(CallActivity.EXTRA_PEER_NAME, user.username)
+                )
+            },
+            SheetAction("📲", "QR kodni ko'rish") { showQrDialog(user.username) },
+            SheetAction("🚫", if (stats.isBlocked) "Blokdan chiqarish" else "Bloklash", isDestructive = true) {
+                toggleBlock(user.id)
+            },
+            SheetAction("⚑", "Shikoyat qilish", isDestructive = true) {
+                reportUser(user.id)
+            }
+        )
+        showModernBottomSheet("@${user.username}", null, actions)
+    }
+
+    private fun showFollowListDialog(userId: Int, type: String, title: String) {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.getFollowList(userId = userId, type = type)
+                if (res.users.isEmpty()) {
+                    Toast.makeText(this@ProfileActivity, "Ro'yxat bo'sh", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                showModernBottomSheet(
+                    title = title,
+                    subtitle = "${res.users.size} ta foydalanuvchi",
+                    actions = res.users.map { u ->
+                        SheetAction("👤", "@${u.username}", u.bio?.take(48)) {
+                            startActivity(
+                                Intent(this@ProfileActivity, ProfileActivity::class.java)
+                                    .putExtra(EXTRA_USER_ID, u.id)
+                            )
+                        }
+                    }
+                )
+            }.onFailure {
+                Toast.makeText(this@ProfileActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun toggleTwoFactor() {
         val api = RetrofitClient.getApiService(tokenManager)
         lifecycleScope.launch {
             try {
                 val res = api.toggle2fa()
-                binding.btnToggle2fa.text = if (res.twoFactorEnabled) "2FA: Yoqiq" else "2FA: O'chiq"
+                loadedUser = loadedUser?.copy(twoFactorEnabled = res.twoFactorEnabled)
                 Toast.makeText(this@ProfileActivity, res.message ?: "Yangilandi", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(this@ProfileActivity, e.localizedMessage ?: "Xatolik", Toast.LENGTH_SHORT).show()
@@ -457,40 +635,118 @@ class ProfileActivity : AppCompatActivity() {
         }
     }
 
-    private fun showAnalyticsDialog() {
+    private fun showAnalyticsDialog(days: Int = 7) {
         val api = RetrofitClient.getApiService(tokenManager)
         lifecycleScope.launch {
             try {
-                val a = api.getAnalytics().analytics
+                val a = api.getAnalytics(days = days).analytics
+                val dp = resources.displayMetrics.density
+                fun dpx(v: Int) = (v * dp).toInt()
+
+                val root = LinearLayout(this@ProfileActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dpx(18), dpx(14), dpx(18), dpx(10))
+                }
+
+                var dlg: AlertDialog? = null
+                val tabsRow = LinearLayout(this@ProfileActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, 0, 0, dpx(10))
+                }
+                listOf(7 to "7 kun", 30 to "30 kun").forEach { (dVal, label) ->
+                    tabsRow.addView(Button(this@ProfileActivity).apply {
+                        text = label
+                        isAllCaps = false
+                        layoutParams = LinearLayout.LayoutParams(0, dpx(36), 1f).apply {
+                            if (dVal == 7) marginEnd = dpx(6)
+                        }
+                        setOnClickListener {
+                            if (days != dVal) {
+                                dlg?.dismiss()
+                                showAnalyticsDialog(dVal)
+                            }
+                        }
+                    })
+                }
+                root.addView(tabsRow)
+
+                val rev = a.revenue
+                val revText = if (rev != null) {
+                    """
+                    💰 Daromad ($days kun / Jami)
+                    Jami tushum: ${rev.totalUzs} so'm
+                    • Donatlar: ${rev.donationsUzs} so'm
+                    • Pullik postlar: ${rev.paidPostsUzs} so'm
+                    • Milo Market: ${rev.marketUzs} so'm
+                    • Tadbirlar: ${rev.eventsUzs} so'm
+                    • Faol VIP obunachilar: ${rev.vipCount} ta
+                    """.trimIndent()
+                } else {
+                    "💰 Daromad ma'lumotlari mavjud emas"
+                }
+
+                root.addView(TextView(this@ProfileActivity).apply {
+                    text = """
+                        📊 Creator Studio ($days kunlik)
+                        Daraja: ${a.karmaLevel.ifBlank { "Boshlovchi" }} (✨ ${a.karmaPoints} karma • 🔥 ${a.streakDays} kun streak)
+                        Postlar: ${a.publishedCount} nashr • ${a.draftsCount} qoralama • ${a.scheduledCount} rejali
+                        Qamrov: 👁 ${a.totalViews} • ❤ ${a.totalLikes} • 💬 ${a.totalComments} • 🔁 ${a.totalReposts}
+                        Obunachilar: ${a.followersCount} • AMA javoblar: ${a.amaAnsweredCount}
+
+                        $revText
+                    """.trimIndent()
+                    textSize = 13.5f
+                    setPadding(0, 0, 0, dpx(10))
+                })
+
+                val series = a.dailySeries.takeLast(7)
+                if (series.isNotEmpty()) {
+                    root.addView(TextView(this@ProfileActivity).apply {
+                        text = "📈 Oxirgi kunlar faolligi:"
+                        textSize = 13.5f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    })
+                    val maxViews = (series.maxOfOrNull { it.views + it.likes * 3 + it.posts * 5 } ?: 1).coerceAtLeast(1)
+                    series.forEach { pt ->
+                        val score = pt.views + pt.likes * 3 + pt.posts * 5
+                        val pct = ((score * 100) / maxViews).coerceIn(if (score > 0) 6 else 0, 100)
+                        root.addView(TextView(this@ProfileActivity).apply {
+                            text = "${pt.label}: 👁 ${pt.views}  ❤ ${pt.likes}  📝 ${pt.posts}"
+                            textSize = 12f
+                            setPadding(0, dpx(4), 0, dpx(1))
+                        })
+                        root.addView(ProgressBar(this@ProfileActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                            max = 100
+                            progress = pct
+                        })
+                    }
+                }
+
+                if (a.topSupporters.isNotEmpty()) {
+                    val supLines = a.topSupporters.joinToString("\n") { "• @${it.username} — ${it.totalUzs} so'm" }
+                    root.addView(TextView(this@ProfileActivity).apply {
+                        text = "\n👑 Top homiylar:\n$supLines"
+                        textSize = 13f
+                    })
+                }
+
                 val topLines = if (a.topPosts.isEmpty()) {
                     "Hozircha postlar yo'q."
                 } else {
-                    a.topPosts.joinToString("\n") {
-                        "• \"${it.preview}\" — 👁 ${it.viewsCount}, ❤ ${it.likesCount}"
-                    }
+                    a.topPosts.joinToString("\n") { "• \"${it.preview}\" — 👁 ${it.viewsCount}, ❤ ${it.likesCount}" }
                 }
-                val summary = """
-                    Daraja: ${a.karmaLevel.ifBlank { "Boshlovchi" }}
-                    Karma: ✨ ${a.karmaPoints}  |  Streak: 🔥 ${a.streakDays} kun
-                    Nashr etilgan postlar: ${a.publishedCount}
-                    Qoralamalar: ${a.draftsCount}  |  Rejali: ${a.scheduledCount}
-                    Jami ko'rishlar: 👁 ${a.totalViews}
-                    Layklar: ❤ ${a.totalLikes}  |  Izohlar: 💬 ${a.totalComments}  |  Repostlar: 🔁 ${a.totalReposts}
-                    AMA javoblar: 🎭 ${a.amaAnsweredCount}  |  Obunachilar: ${a.followersCount}
+                root.addView(TextView(this@ProfileActivity).apply {
+                    text = "\n🔥 Eng ko'p ko'rilgan postlar:\n$topLines"
+                    textSize = 13f
+                })
 
-                    Eng ko'p ko'rilgan postlar:
-                    $topLines
-                """.trimIndent()
-                val tv = TextView(this@ProfileActivity).apply {
-                    text = summary
-                    setPadding(48, 24, 48, 16)
-                    textSize = 14f
-                }
-                AlertDialog.Builder(this@ProfileActivity)
-                    .setTitle("📊 Profil statistikasi")
-                    .setView(tv)
+                val scroll = ScrollView(this@ProfileActivity).apply { addView(root) }
+                dlg = AlertDialog.Builder(this@ProfileActivity)
+                    .setTitle("📊 Creator Studio ($days kun)")
+                    .setView(scroll)
                     .setPositiveButton("Yopish", null)
-                    .show()
+                    .create()
+                dlg.show()
             } catch (e: Exception) {
                 Toast.makeText(this@ProfileActivity, e.localizedMessage ?: "Xatolik", Toast.LENGTH_SHORT).show()
             }
@@ -599,7 +855,7 @@ class ProfileActivity : AppCompatActivity() {
                     "$cur$dev (${s.ipAddress})\nOxirgi: ${s.lastUsedAt}"
                 }.toTypedArray()
                 AlertDialog.Builder(this@ProfileActivity)
-                    .setTitle("📱 Faol seanslar")
+                    .setTitle("📱 Faol seanslar va Arxiv")
                     .setItems(labels) { _, idx ->
                         val s = res.sessions[idx]
                         if (s.isCurrent) {
@@ -616,6 +872,9 @@ class ProfileActivity : AppCompatActivity() {
                             }
                         }
                     }
+                    .setPositiveButton("📦 Arxiv (JSON)") { _, _ ->
+                        exportAndShareArchive()
+                    }
                     .setNeutralButton("Boshqalarni tugatish") { _, _ ->
                         lifecycleScope.launch {
                             runCatching {
@@ -628,6 +887,34 @@ class ProfileActivity : AppCompatActivity() {
                     .show()
             } catch (e: Exception) {
                 Toast.makeText(this@ProfileActivity, e.localizedMessage ?: "Xatolik", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun exportAndShareArchive() {
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.exportUserData()
+                val archive = res.export ?: error("Arxiv bo'sh")
+                val json = GsonBuilder().setPrettyPrinting().create().toJson(archive)
+                val outFile = File(cacheDir, "milo_archive_${System.currentTimeMillis()}.json")
+                outFile.writeText(json, Charsets.UTF_8)
+                val uri = FileProvider.getUriForFile(this@ProfileActivity, "${packageName}.fileprovider", outFile)
+                Toast.makeText(
+                    this@ProfileActivity,
+                    "📦 Tayyor: ${archive.posts.size} post, ${archive.comments.size} izoh, ${archive.bookmarks.size} saqlangan",
+                    Toast.LENGTH_LONG
+                ).show()
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "Milo hisob arxivi")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(share, "Milo arxivini saqlash yoki yuborish"))
+            }.onFailure {
+                Toast.makeText(this@ProfileActivity, RetrofitClient.parseError(it), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -750,6 +1037,10 @@ class ProfileActivity : AppCompatActivity() {
     }
 
     private fun showEditProfileDialog() {
+        pendingAvatarFile = null
+        pendingAvatarMime = null
+        pendingCoverFile = null
+        pendingCoverMime = null
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 24, 48, 8)
@@ -759,11 +1050,16 @@ class ProfileActivity : AppCompatActivity() {
             setText(currentBio)
         }
         val btnPickAvatar = android.widget.Button(this).apply {
-            text = "Avatar tanlash"
+            text = "🖼 Avatar tanlash"
             setOnClickListener { avatarPicker.launch("image/*") }
+        }
+        val btnPickCover = android.widget.Button(this).apply {
+            text = "🌄 Muqova (Cover) tanlash"
+            setOnClickListener { coverPicker.launch("image/*") }
         }
         container.addView(etBio)
         container.addView(btnPickAvatar)
+        container.addView(btnPickCover)
 
         AlertDialog.Builder(this)
             .setTitle("Profilni tahrirlash")
@@ -776,24 +1072,27 @@ class ProfileActivity : AppCompatActivity() {
     }
 
     private fun prepareAvatarFile(uri: Uri) {
-        val mime = contentResolver.getType(uri) ?: "image/jpeg"
-        if (mime !in listOf("image/jpeg", "image/png", "image/webp")) {
-            Toast.makeText(this, "Faqat JPG, PNG yoki WEBP tanlang", Toast.LENGTH_SHORT).show()
+        val copied = UploadHelper.copyUriToCacheFile(this, uri, "avatar", 3L * 1024L * 1024L)
+        if (copied == null || copied.second !in listOf("image/jpeg", "image/png", "image/webp", "image/gif")) {
+            copied?.first?.delete()
+            Toast.makeText(this, "Faqat JPG, PNG, WEBP yoki GIF (max 3 MB) tanlang", Toast.LENGTH_SHORT).show()
             return
         }
-        val ext = if (mime == "image/png") "png" else if (mime == "image/webp") "webp" else "jpg"
-        val temp = File(cacheDir, "avatar_${System.currentTimeMillis()}.$ext")
-        contentResolver.openInputStream(uri)?.use { input ->
-            temp.outputStream().use { out -> input.copyTo(out) }
-        }
-        if (temp.length() > 3 * 1024 * 1024) {
-            temp.delete()
-            Toast.makeText(this, "Avatar 3 MB dan oshmasligi kerak", Toast.LENGTH_SHORT).show()
-            return
-        }
-        pendingAvatarFile = temp
-        pendingAvatarMime = mime
+        pendingAvatarFile = copied.first
+        pendingAvatarMime = copied.second
         Toast.makeText(this, "Avatar tanlandi, Saqlash tugmasini bosing", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun prepareCoverFile(uri: Uri) {
+        val copied = UploadHelper.copyUriToCacheFile(this, uri, "cover", 3L * 1024L * 1024L)
+        if (copied == null || copied.second !in listOf("image/jpeg", "image/png", "image/webp", "image/gif")) {
+            copied?.first?.delete()
+            Toast.makeText(this, "Faqat JPG, PNG, WEBP yoki GIF (max 3 MB) tanlang", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingCoverFile = copied.first
+        pendingCoverMime = copied.second
+        Toast.makeText(this, "Muqova tanlandi, Saqlash tugmasini bosing", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveProfile(bio: String) {
@@ -803,15 +1102,18 @@ class ProfileActivity : AppCompatActivity() {
                 val bioBody = bio.toRequestBody("text/plain".toMediaType())
                 val removeBody = "0".toRequestBody("text/plain".toMediaType())
                 val avatarPart = pendingAvatarFile?.let { file ->
-                    MultipartBody.Part.createFormData(
-                        "avatar",
-                        file.name,
-                        file.asRequestBody((pendingAvatarMime ?: "image/jpeg").toMediaTypeOrNull())
-                    )
+                    UploadHelper.filePart("avatar", file, pendingAvatarMime ?: "image/jpeg")
                 }
-                api.updateProfile(bio = bioBody, removeAvatar = removeBody, avatar = avatarPart)
+                val coverPart = pendingCoverFile?.let { file ->
+                    UploadHelper.filePart("cover", file, pendingCoverMime ?: "image/jpeg")
+                }
+                api.updateProfile(bio = bioBody, removeAvatar = removeBody, avatar = avatarPart, removeCover = removeBody, cover = coverPart)
+                pendingAvatarFile?.delete()
+                pendingCoverFile?.delete()
                 pendingAvatarFile = null
                 pendingAvatarMime = null
+                pendingCoverFile = null
+                pendingCoverMime = null
                 loadProfile()
                 Toast.makeText(this@ProfileActivity, "Profil yangilandi", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
@@ -843,9 +1145,89 @@ class ProfileActivity : AppCompatActivity() {
                     if (it.id == postId) it.copy(isBookmarked = res.bookmarked) else it
                 }.toMutableList()
                 postAdapter.submitList(posts.toList())
+                if (res.bookmarked && activeProfileTab != "saved") {
+                    val etCol = EditText(this@ProfileActivity).apply {
+                        hint = "To'plam (ixtiyoriy: IT, Retsept, Dizayn)"
+                    }
+                    AlertDialog.Builder(this@ProfileActivity)
+                        .setTitle("📁 To'plamga saralash (ixtiyoriy)")
+                        .setView(etCol)
+                        .setPositiveButton("Saqlash") { _, _ ->
+                            val col = etCol.text?.toString()?.trim().orEmpty()
+                            if (col.isNotEmpty()) {
+                                lifecycleScope.launch {
+                                    runCatching {
+                                        api.toggleBookmark(BookmarkRequest(postId, action = "set_collection", collectionName = col))
+                                    }.onSuccess { r ->
+                                        Toast.makeText(this@ProfileActivity, r.message ?: "To'plamga saqlandi", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                        .setNegativeButton("Umumiy", null)
+                        .show()
+                }
             } catch (_: Exception) {
             }
         }
+    }
+
+    private fun showSavedCollectionPicker() {
+        val labels = mutableListOf("Barchasi (barcha saqlanganlar)")
+        val values = mutableListOf("")
+        savedCollections.forEach { c ->
+            labels.add("📁 ${c.name} (${c.count})")
+            values.add(c.name)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("📁 Saqlangan to'plamlar")
+            .setItems(labels.toTypedArray()) { _, idx ->
+                activeSavedCollection = values[idx]
+                loadProfile()
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
+    private fun showVerificationRequestDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 16, 40, 8)
+        }
+        val etFullName = EditText(this).apply { hint = "To'liq ism yoki loyiha nomi" }
+        val etCategory = EditText(this).apply { hint = "Yo'nalish (Creator, IT, Biznes...)"; setText("Creator") }
+        val etLink = EditText(this).apply { hint = "Havola (https://..., ixtiyoriy)" }
+        val etReason = EditText(this).apply { hint = "Nima uchun tasdiqlanishi kerak? (kamida 10 belgi)" }
+        box.addView(etFullName)
+        box.addView(etCategory)
+        box.addView(etLink)
+        box.addView(etReason)
+
+        AlertDialog.Builder(this)
+            .setTitle("✓ Ko'k belgi (Verifikatsiya) arizasi")
+            .setView(box)
+            .setPositiveButton("Yuborish") { _, _ ->
+                val api = RetrofitClient.getApiService(tokenManager)
+                lifecycleScope.launch {
+                    runCatching {
+                        api.submitVerificationRequest(
+                            request = VerificationRequestBody(
+                                fullName = etFullName.text?.toString()?.trim().orEmpty(),
+                                category = etCategory.text?.toString()?.trim().orEmpty().ifBlank { "Creator" },
+                                socialLink = etLink.text?.toString()?.trim()?.takeIf { it.isNotEmpty() },
+                                reason = etReason.text?.toString()?.trim().orEmpty()
+                            )
+                        )
+                    }.onSuccess { r ->
+                        Toast.makeText(this@ProfileActivity, r.message ?: "Yuborildi!", Toast.LENGTH_SHORT).show()
+                        loadProfile()
+                    }.onFailure { err ->
+                        Toast.makeText(this@ProfileActivity, RetrofitClient.parseError(err), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
     }
 
     private fun showWalletDialog() {

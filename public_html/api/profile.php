@@ -38,7 +38,7 @@ function handleGetProfile(PDO $pdo): never
     if ($targetId > 0) {
         $userStmt = $pdo->prepare(
             'SELECT id, username, email, phone, bio, avatar_path, cover_path, vip_monthly_uzs, role, is_banned, email_verified, phone_verified,
-                    two_factor_enabled, is_private, pinned_post_id, karma_points, wallet_balance_uzs, coins_balance,
+                    verification_status, two_factor_enabled, is_private, pinned_post_id, karma_points, wallet_balance_uzs, coins_balance,
                     streak_days, created_at
              FROM users WHERE id = :id LIMIT 1'
         );
@@ -46,7 +46,7 @@ function handleGetProfile(PDO $pdo): never
     } else {
         $userStmt = $pdo->prepare(
             'SELECT id, username, email, phone, bio, avatar_path, cover_path, vip_monthly_uzs, role, is_banned, email_verified, phone_verified,
-                    two_factor_enabled, is_private, pinned_post_id, karma_points, wallet_balance_uzs, coins_balance,
+                    verification_status, two_factor_enabled, is_private, pinned_post_id, karma_points, wallet_balance_uzs, coins_balance,
                     streak_days, created_at
              FROM users WHERE username = :username LIMIT 1'
         );
@@ -98,10 +98,14 @@ function handleGetProfile(PDO $pdo): never
     $offset = max(0, (int) ($_GET['offset'] ?? 0));
     $total  = $canViewPosts ? (int) $stats['posts_count'] : 0;
 
+    $savedCollection = trim((string) ($_GET['collection'] ?? ''));
+    $bookmarkCollections = [];
+
     $posts = [];
     if ($canViewPosts) {
         $activeFilter = getActivePostFilterSql('p');
         $extraWhere   = '';
+        $hasSavedColParam = false;
         if ($tab === 'archived' && $isSelf) {
             $extraWhere = " AND p.visibility = 'archived'";
         } else {
@@ -109,11 +113,24 @@ function handleGetProfile(PDO $pdo): never
             if ($tab === 'media') {
                 $extraWhere .= " AND ((p.image_path IS NOT NULL AND p.image_path <> '') OR (p.video_path IS NOT NULL AND p.video_path <> '') OR EXISTS(SELECT 1 FROM post_media pm WHERE pm.post_id = p.id))";
             } elseif ($tab === 'saved' && $isSelf) {
-                $extraWhere = " AND p.visibility <> 'archived' AND EXISTS(SELECT 1 FROM bookmarks bm3 WHERE bm3.post_id = p.id AND bm3.user_id = :saved_uid)";
+                $colClause = '';
+                if ($savedCollection !== '' && strcasecmp($savedCollection, 'all') !== 0) {
+                    if (strcasecmp($savedCollection, 'Umumiy') === 0) {
+                        $colClause = " AND (bm3.collection_name IS NULL OR TRIM(bm3.collection_name) = '' OR LOWER(TRIM(bm3.collection_name)) = 'umumiy')";
+                    } else {
+                        $colClause = ' AND LOWER(TRIM(bm3.collection_name)) = :saved_col';
+                        $hasSavedColParam = true;
+                    }
+                }
+                $extraWhere = " AND p.visibility <> 'archived' AND EXISTS(SELECT 1 FROM bookmarks bm3 WHERE bm3.post_id = p.id AND bm3.user_id = :saved_uid{$colClause})";
             }
         }
         $ownerFilter = ($tab === 'saved' && $isSelf) ? '1=1' : 'p.user_id = :profile_id';
+        $bmColSelect = ($tab === 'saved' && $isSelf)
+            ? ", (SELECT COALESCE(NULLIF(TRIM(bm4.collection_name), ''), 'Umumiy') FROM bookmarks bm4 WHERE bm4.post_id = p.id AND bm4.user_id = :bm_col_uid LIMIT 1) AS bookmark_collection"
+            : '';
         $sql = 'SELECT ' . getPostSelectColumns(':current_user_id', ':bm_user_id')
+            . $bmColSelect
             . getPostFromJoins()
             . " WHERE {$ownerFilter} AND p.status = 'published' AND p.thread_order = 1 AND {$activeFilter}{$extraWhere}
                 ORDER BY (p.id = :pinned_id) DESC, p.created_at DESC, p.id DESC
@@ -127,16 +144,35 @@ function handleGetProfile(PDO $pdo): never
         }
         if ($tab === 'saved' && $isSelf) {
             $postsStmt->bindValue(':saved_uid', $currentUserId, PDO::PARAM_INT);
+            $postsStmt->bindValue(':bm_col_uid', $currentUserId, PDO::PARAM_INT);
+            if ($hasSavedColParam) {
+                $postsStmt->bindValue(':saved_col', mb_strtolower($savedCollection, 'UTF-8'), PDO::PARAM_STR);
+            }
+            $colSt = $pdo->prepare(
+                "SELECT COALESCE(NULLIF(TRIM(collection_name), ''), 'Umumiy') AS name, COUNT(*) AS cnt
+                 FROM bookmarks WHERE user_id = :uid
+                 GROUP BY COALESCE(NULLIF(TRIM(collection_name), ''), 'Umumiy')
+                 ORDER BY cnt DESC, name ASC"
+            );
+            $colSt->execute([':uid' => $currentUserId]);
+            $bookmarkCollections = array_map(static fn (array $r): array => [
+                'name'  => (string) $r['name'],
+                'count' => (int) $r['cnt'],
+            ], $colSt->fetchAll());
         }
         $postsStmt->bindValue(':pinned_id', $pinnedPostId, PDO::PARAM_INT);
         $postsStmt->bindValue(':limit', $limit, PDO::PARAM_INT);
         $postsStmt->bindValue(':offset', $offset, PDO::PARAM_INT);
         $postsStmt->execute();
 
-        $posts = array_map(
-            static fn (array $row): array => formatPostRow($row, $currentUserId),
-            $postsStmt->fetchAll()
-        );
+        $rawRows = $postsStmt->fetchAll();
+        foreach ($rawRows as $row) {
+            $fmt = formatPostRow($row, $currentUserId);
+            if (array_key_exists('bookmark_collection', $row)) {
+                $fmt['collection_name'] = (string) ($row['bookmark_collection'] ?? 'Umumiy');
+            }
+            $posts[] = $fmt;
+        }
         $posts = hydratePostsExtras($pdo, $posts, $currentUserId);
     }
 
@@ -202,6 +238,8 @@ function handleGetProfile(PDO $pdo): never
         'role'               => (string) $profileUser['role'],
         'email_verified'     => (bool) ((int) $profileUser['email_verified']),
         'phone_verified'     => (bool) ((int) ($profileUser['phone_verified'] ?? 0)),
+        'verification_status'=> (string) ($profileUser['verification_status'] ?? 'none'),
+        'is_verified'        => ((int) $profileUser['email_verified'] === 1) || ((string) ($profileUser['verification_status'] ?? '') === 'verified'),
         'two_factor_enabled' => $isSelf ? (bool) ($currentUser['two_factor_enabled'] ?? false) : false,
         'is_private'         => $isPrivate,
         'pinned_post_id'     => $pinnedPostId > 0 ? $pinnedPostId : null,
@@ -235,7 +273,8 @@ function handleGetProfile(PDO $pdo): never
             'is_blocked'             => (bool) ((int) $stats['is_blocked']),
             'is_self'                => $isSelf,
         ],
-        'posts'      => $posts,
+        'posts'                => $posts,
+        'bookmark_collections' => $bookmarkCollections,
         'pagination' => [
             'limit'    => $limit,
             'offset'   => $offset,

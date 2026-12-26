@@ -38,6 +38,10 @@ try {
 
         case 'send_sms_code':
             if ($method !== 'POST') jsonError('POST metodi kerak', 405);
+            if (in_array(strtolower(trim((string) ($input['purpose'] ?? 'register'))), ['register', 'login'], true)
+                && getSiteSetting($pdo, 'phone_auth_mode', 'direct') !== 'otp') {
+                jsonError('SMS tasdiqlash kodi vaqtincha o\'chirilgan. Parol bilan davom eting.', 403);
+            }
             enforceRateLimit($pdo, 'sms_send', getClientIp(), 15, 300);
             handleSendSmsCode($pdo, $input);
             break;
@@ -118,6 +122,12 @@ try {
             handleRevokeSession($pdo, $user, $input);
             break;
 
+        case 'export_data':
+            if ($method !== 'GET') jsonError('GET metodi kerak', 405);
+            $user = getAuthUser(true);
+            handleExportUserData($pdo, $user);
+            break;
+
         case 'forgot_password':
             if ($method !== 'POST') jsonError('POST metodi kerak', 405);
             enforceRateLimit($pdo, 'pw_reset', getClientIp(), 5, 600);
@@ -142,6 +152,13 @@ try {
             $user = getAuthUser(true);
             enforceRateLimit($pdo, 'verify_email', (string) $user['id'], 10, 600);
             handleVerifyEmail($pdo, $user, $input);
+            break;
+
+        case 'verification_request':
+            $user = getAuthUser(true);
+            executeWithSchemaSync($pdo, static function () use ($pdo, $user, $method, $input): void {
+                handleVerificationRequest($pdo, $user, $method, $input);
+            }, 'AuthVerification');
             break;
 
         default:
@@ -190,6 +207,8 @@ function handleRegister(PDO $pdo, array $input): never
 
     $passwordHash = password_hash($password, PASSWORD_DEFAULT);
     $token        = generateToken();
+    $refCode      = trim((string) ($input['referral_code'] ?? $input['ref'] ?? ''));
+    $refBonus     = null;
 
     try {
         $pdo->beginTransaction();
@@ -217,6 +236,9 @@ function handleRegister(PDO $pdo, array $input): never
         ]);
 
         $pdo->commit();
+        if ($refCode !== '') {
+            $refBonus = grantReferralBonusIfEligible($pdo, $userId, $refCode);
+        }
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -228,9 +250,12 @@ function handleRegister(PDO $pdo, array $input): never
     }
 
     jsonResponse([
-        'success' => true,
-        'message' => 'Muvaffaqiyatli ro\'yxatdan o\'tdingiz',
-        'token'   => $token,
+        'success'          => true,
+        'message'          => $refBonus !== null
+            ? "Muvaffaqiyatli ro'yxatdan o'tdingiz! Taklif bonusi: +{$refBonus['bonus_coins']} tanga"
+            : 'Muvaffaqiyatli ro\'yxatdan o\'tdingiz',
+        'token'            => $token,
+        'referral_applied' => $refBonus,
         'user'    => formatAuthUserPayload([
             'id'                 => $userId,
             'username'           => $username,
@@ -464,6 +489,8 @@ function handleRegisterPhone(PDO $pdo, array $input): never
 
     $passwordHash = password_hash($password, PASSWORD_DEFAULT);
     $token        = generateToken();
+    $refCode      = trim((string) ($input['referral_code'] ?? $input['ref'] ?? ''));
+    $refBonus     = null;
 
     try {
         $pdo->beginTransaction();
@@ -489,6 +516,9 @@ function handleRegisterPhone(PDO $pdo, array $input): never
             ':ip'  => getClientIp(),
         ]);
         $pdo->commit();
+        if ($refCode !== '') {
+            $refBonus = grantReferralBonusIfEligible($pdo, $userId, $refCode);
+        }
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -500,9 +530,12 @@ function handleRegisterPhone(PDO $pdo, array $input): never
     }
 
     jsonResponse([
-        'success' => true,
-        'message' => 'Telefon raqami orqali muvaffaqiyatli ro\'yxatdan o\'tdingiz',
-        'token'   => $token,
+        'success'          => true,
+        'message'          => $refBonus !== null
+            ? "Telefon orqali ro'yxatdan o'tdingiz! Taklif bonusi: +{$refBonus['bonus_coins']} tanga"
+            : 'Telefon raqami orqali muvaffaqiyatli ro\'yxatdan o\'tdingiz',
+        'token'            => $token,
+        'referral_applied' => $refBonus,
         'user'    => formatAuthUserPayload([
             'id'             => $userId,
             'username'       => $username,
@@ -515,6 +548,10 @@ function handleRegisterPhone(PDO $pdo, array $input): never
 
 function handleLoginSms(PDO $pdo, array $input): never
 {
+    if (getSiteSetting($pdo, 'phone_auth_mode', 'direct') !== 'otp') {
+        jsonError('SMS kod orqali kirish vaqtincha o\'chirilgan. Parol bilan kiring.', 403);
+    }
+
     $phone   = normalizePhoneNumber((string) ($input['phone'] ?? ''));
     $smsCode = trim((string) ($input['sms_code'] ?? $input['code'] ?? ''));
 
@@ -1028,4 +1065,115 @@ function handleRevokeSession(PDO $pdo, array $user, array $input): never
     $del->execute([':sid' => $sessionId, ':uid' => $userId]);
 
     jsonResponse(['success' => true, 'message' => 'Sessiya yopildi']);
+}
+
+function handleExportUserData(PDO $pdo, array $user): never
+{
+    $userId = (int) $user['id'];
+
+    $postsSt = $pdo->prepare('SELECT id, content, image_path, video_path, status, visibility, views_count, created_at FROM posts WHERE user_id = :uid ORDER BY id DESC LIMIT 200');
+    $postsSt->execute([':uid' => $userId]);
+
+    $comSt = $pdo->prepare('SELECT id, post_id, content, created_at FROM comments WHERE user_id = :uid ORDER BY id DESC LIMIT 300');
+    $comSt->execute([':uid' => $userId]);
+
+    $bmSt = $pdo->prepare('SELECT b.post_id, p.content, b.created_at FROM bookmarks b INNER JOIN posts p ON p.id = b.post_id WHERE b.user_id = :uid ORDER BY b.id DESC LIMIT 200');
+    $bmSt->execute([':uid' => $userId]);
+
+    $sesSt = $pdo->prepare('SELECT id, device_label, ip_address, created_at, last_used_at, expires_at FROM user_tokens WHERE user_id = :uid ORDER BY id DESC');
+    $sesSt->execute([':uid' => $userId]);
+
+    jsonResponse([
+        'success' => true,
+        'export'  => [
+            'exported_at' => date('c'),
+            'profile'     => [
+                'id'           => $userId,
+                'username'     => (string) $user['username'],
+                'email'        => $user['email'],
+                'phone'        => $user['phone'],
+                'bio'          => $user['bio'],
+                'karma_points' => (int) ($user['karma_points'] ?? 0),
+                'wallet_uzs'   => (int) ($user['wallet_balance_uzs'] ?? 0),
+                'coins'        => (int) ($user['coins_balance'] ?? 0),
+                'created_at'   => (string) $user['created_at'],
+            ],
+            'posts'     => $postsSt->fetchAll(),
+            'comments'  => $comSt->fetchAll(),
+            'bookmarks' => $bmSt->fetchAll(),
+            'sessions'  => $sesSt->fetchAll(),
+        ],
+    ]);
+}
+
+function handleVerificationRequest(PDO $pdo, array $user, string $method, array $input): never
+{
+    $userId = (int) $user['id'];
+
+    if ($method === 'GET') {
+        $uSt = $pdo->prepare('SELECT email_verified, verification_status FROM users WHERE id = :id LIMIT 1');
+        $uSt->execute([':id' => $userId]);
+        $uRow = $uSt->fetch() ?: [];
+
+        $rqSt = $pdo->prepare(
+            'SELECT id, full_name, category, reason, social_link, status, admin_note, reviewed_at, created_at
+             FROM verification_requests WHERE user_id = :uid ORDER BY id DESC LIMIT 1'
+        );
+        $rqSt->execute([':uid' => $userId]);
+        $latest = $rqSt->fetch() ?: null;
+
+        jsonResponse([
+            'success'             => true,
+            'email_verified'      => (bool) ((int) ($uRow['email_verified'] ?? 0)),
+            'verification_status' => (string) ($uRow['verification_status'] ?? 'none'),
+            'latest_request'      => $latest,
+        ]);
+    }
+
+    if ((int) ($user['email_verified'] ?? 0) === 1) {
+        jsonError('Hisobingiz allaqachon tasdiqlangan (Ko\'k belgi mavjud)', 409);
+    }
+
+    $pendingChk = $pdo->prepare("SELECT id FROM verification_requests WHERE user_id = :uid AND status = 'pending' LIMIT 1");
+    $pendingChk->execute([':uid' => $userId]);
+    if ($pendingChk->fetch()) {
+        jsonError('Sizda ko\'rib chiqilayotgan ariza allaqachon mavjud', 409);
+    }
+
+    $fullName   = trim((string) ($input['full_name'] ?? ''));
+    $category   = trim((string) ($input['category'] ?? 'Creator')) ?: 'Creator';
+    $reason     = trim((string) ($input['reason'] ?? ''));
+    $socialLink = trim((string) ($input['social_link'] ?? ''));
+
+    if (mb_strlen($fullName, 'UTF-8') < 2 || mb_strlen($fullName, 'UTF-8') > 120) {
+        jsonError('To\'liq ism yoki loyiha nomi 2-120 belgi bo\'lishi kerak', 422);
+    }
+    if (mb_strlen($reason, 'UTF-8') < 10 || mb_strlen($reason, 'UTF-8') > 500) {
+        jsonError('Sabab va faoliyat haqida 10-500 belgi yozing', 422);
+    }
+    if ($socialLink !== '' && !filter_var($socialLink, FILTER_VALIDATE_URL)) {
+        jsonError('Ijtimoiy tarmoq havolasi https:// bilan to\'g\'ri formatda bo\'lishi kerak', 422);
+    }
+
+    $pdo->prepare(
+        'INSERT INTO verification_requests (user_id, full_name, category, reason, social_link)
+         VALUES (:uid, :fn, :cat, :rsn, :lnk)'
+    )->execute([
+        ':uid' => $userId,
+        ':fn'  => $fullName,
+        ':cat' => mb_substr($category, 0, 60, 'UTF-8'),
+        ':rsn' => $reason,
+        ':lnk' => $socialLink !== '' ? mb_substr($socialLink, 0, 255, 'UTF-8') : null,
+    ]);
+    $reqId = (int) $pdo->lastInsertId();
+
+    $pdo->prepare("UPDATE users SET verification_status = 'pending' WHERE id = :id")
+        ->execute([':id' => $userId]);
+
+    jsonResponse([
+        'success'             => true,
+        'request_id'          => $reqId,
+        'verification_status' => 'pending',
+        'message'             => 'Verifikatsiya arizangiz adminga yuborildi!',
+    ], 201);
 }

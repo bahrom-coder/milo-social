@@ -65,7 +65,8 @@ class PostAdapter(
     private val onSummarizeClick: ((Post) -> Unit)? = null,
     private val onClubClick: ((Int) -> Unit)? = null,
     private val onDonateClick: ((Post) -> Unit)? = null,
-    private val onPaidUnlockClick: ((Post) -> Unit)? = null
+    private val onPaidUnlockClick: ((Post) -> Unit)? = null,
+    private val onRemixClick: ((Post) -> Unit)? = null
 ) : ListAdapter<Post, PostAdapter.PostViewHolder>(DiffCallback) {
 
     private var activePlayer: ExoPlayer? = null
@@ -382,7 +383,12 @@ class PostAdapter(
                     binding.postVideoPlayer.player = null
                     binding.postVideoCard.visibility = View.GONE
                     binding.btnPostVideo.visibility = View.VISIBLE
-                    binding.btnPostVideo.text = "▶ Videoni ijro etish"
+                    val remixPrefix = when {
+                        post.remixOf != null && post.remixMode == "stitch" -> "✂️ Stitch → @${post.remixOf.username} • "
+                        post.remixOf != null -> "🎬 Duet → @${post.remixOf.username} • "
+                        else -> ""
+                    }
+                    binding.btnPostVideo.text = "▶ ${remixPrefix}Videoni ijro etish"
                 }
                 binding.btnPostVideo.setOnClickListener {
                     playInlineVideo(binding, post.id, videoUrl)
@@ -400,18 +406,32 @@ class PostAdapter(
                 binding.btnPostVideo.visibility = View.GONE
             }
 
-            // Repost ko'rinishi
+            // Repost yoki Duet / Stitch manba ko'rinishi
             val orig = post.repostOf
+            val rx = post.remixOf
             if (orig != null) {
                 binding.repostBox.visibility = View.VISIBLE
                 binding.tvRepostAuthor.text = "@${orig.username}"
                 binding.tvRepostContent.text = orig.content.ifBlank { if (orig.videoPath != null) "[Video]" else "[Rasm]" }
+                binding.repostBox.setOnClickListener(null)
+            } else if (rx != null) {
+                val modeTitle = if (post.remixMode == "stitch") "✂️ Stitch" else "🎬 Duet"
+                binding.repostBox.visibility = View.VISIBLE
+                binding.tvRepostAuthor.text = "$modeTitle • @${rx.username}"
+                binding.tvRepostContent.text = (rx.content.ifBlank { "[Asl video]" }) + if (!rx.videoPath.isNullOrBlank()) "\n▶ Asl videoni ko'rish" else ""
+                binding.repostBox.setOnClickListener {
+                    if (!rx.videoPath.isNullOrBlank()) {
+                        ctx.showFullscreenVideoPlayer(RetrofitClient.resolveUrl(rx.videoPath))
+                    }
+                }
             } else if (post.repostDeleted) {
                 binding.repostBox.visibility = View.VISIBLE
                 binding.tvRepostAuthor.text = ""
                 binding.tvRepostContent.text = "Asl post o'chirilgan."
+                binding.repostBox.setOnClickListener(null)
             } else {
                 binding.repostBox.visibility = View.GONE
+                binding.repostBox.setOnClickListener(null)
             }
 
             // So'rovnoma (Poll)
@@ -635,6 +655,11 @@ class PostAdapter(
             }
             if (!post.isPaidLocked && post.content.isNotBlank() && onSummarizeClick != null) {
                 actions.add(SheetAction("✨", "Qisqa xulosa (TL;DR)") { onSummarizeClick.invoke(post) })
+            }
+            if (!post.isPaidLocked && !post.videoPath.isNullOrBlank() && onRemixClick != null) {
+                actions.add(SheetAction("🎬", "Duet / Stitch video", "Ushbu videoga javob video yozish") {
+                    onRemixClick.invoke(post)
+                })
             }
             if (!post.isPaidLocked && onShareCardClick != null) {
                 actions.add(SheetAction("🖼", "Karta rasmi sifatida saqlash") { onShareCardClick.invoke(post) })

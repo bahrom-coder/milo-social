@@ -6,7 +6,7 @@
     android:background="@color/surface_bg"
     android:orientation="vertical">
 
-    <!-- Minimal Instagram Profile Bar -->
+    <!-- Clean Top Navigation Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="54dp"
@@ -42,15 +42,35 @@
             android:maxLines="1"
             android:text="Profil"
             android:textColor="@color/text_primary"
-            android:textSize="18sp"
+            android:textSize="17.5sp"
             android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnProfileWalletChip"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:layout_marginEnd="4dp"
+            android:backgroundTint="@color/success_bg"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="0 so'm"
+            android:textAllCaps="false"
+            android:textColor="@color/success_text"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:cornerRadius="16dp" />
 
         <Button
             android:id="@+id/btnProfileQr"
             style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="4dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="2dp"
             android:insetLeft="0dp"
             android:insetTop="0dp"
             android:insetRight="0dp"
@@ -59,6 +79,25 @@
             android:minHeight="0dp"
             android:padding="0dp"
             app:icon="@drawable/ic_qr"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="20dp"
+            app:iconTint="@color/text_primary" />
+
+        <Button
+            android:id="@+id/btnProfileMenu"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:insetLeft="0dp"
+            android:insetTop="0dp"
+            android:insetRight="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:visibility="gone"
+            app:icon="@drawable/ic_more_horiz"
             app:iconGravity="textStart"
             app:iconPadding="0dp"
             app:iconSize="20dp"
@@ -81,32 +120,66 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- Clean Instagram Header (no clunky cover card box) -->
+            <!-- Cover Banner -->
+            <FrameLayout
+                android:id="@+id/profileCoverWrap"
+                android:layout_width="match_parent"
+                android:layout_height="136dp"
+                android:background="@drawable/bg_cover_banner">
+
+                <ImageView
+                    android:id="@+id/ivProfileCover"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="Profil muqovasi"
+                    android:scaleType="centerCrop"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tvEditCoverHint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|end"
+                    android:layout_margin="10dp"
+                    android:background="@drawable/bg_call_chip"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="📷 Muqova"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <!-- Avatar + Stats + Identity + Clean Actions -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:orientation="vertical"
                 android:paddingHorizontal="16dp"
-                android:paddingTop="16dp"
                 android:paddingBottom="14dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
+                    android:gravity="bottom"
                     android:orientation="horizontal">
 
                     <FrameLayout
-                        android:layout_width="80dp"
-                        android:layout_height="80dp"
+                        android:layout_width="86dp"
+                        android:layout_height="86dp"
+                        android:layout_marginTop="-42dp"
                         android:background="@drawable/bg_story_ring"
-                        android:padding="2.5dp">
+                        android:elevation="4dp"
+                        android:padding="3dp">
 
                         <FrameLayout
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:background="@drawable/bg_circle_soft"
-                            android:padding="2dp">
+                            android:padding="2.5dp">
 
                             <ImageView
                                 android:id="@+id/ivProfileAvatar"
@@ -121,86 +194,89 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="18dp"
+                        android:layout_marginStart="14dp"
                         android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:paddingTop="10dp"
+                        android:orientation="horizontal">
 
                         <LinearLayout
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal">
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:orientation="vertical">
 
-                            <LinearLayout
-                                android:layout_width="0dp"
+                            <TextView
+                                android:id="@+id/tvPostsCount"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:gravity="center"
-                                android:orientation="vertical">
+                                android:text="0"
+                                android:textColor="@color/text_primary"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
 
-                                <TextView
-                                    android:id="@+id/tvPostsCount"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="0"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="17sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Postlar"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:layout_width="0dp"
+                            <TextView
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:gravity="center"
-                                android:orientation="vertical">
+                                android:text="Postlar"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
 
-                                <TextView
-                                    android:id="@+id/tvFollowersCount"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="0"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="17sp"
-                                    android:textStyle="bold" />
+                        <LinearLayout
+                            android:id="@+id/llStatFollowers"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:orientation="vertical">
 
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Obunachi"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:layout_width="0dp"
+                            <TextView
+                                android:id="@+id/tvFollowersCount"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:gravity="center"
-                                android:orientation="vertical">
+                                android:text="0"
+                                android:textColor="@color/text_primary"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
 
-                                <TextView
-                                    android:id="@+id/tvFollowingCount"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="0"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="17sp"
-                                    android:textStyle="bold" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Obunachi"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
 
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Obuna"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/llStatFollowing"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvFollowingCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="@color/text_primary"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Obuna"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11.5sp" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
@@ -209,18 +285,18 @@
                     android:id="@+id/tvProfileUsername"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:textColor="@color/text_primary"
-                    android:textSize="16.5sp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvProfileBadges"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="5dp"
                     android:background="@drawable/bg_chip_soft"
-                    android:paddingHorizontal="8dp"
+                    android:paddingHorizontal="10dp"
                     android:paddingVertical="3dp"
                     android:textColor="@color/brand_primary"
                     android:textSize="11.5sp"
@@ -231,29 +307,93 @@
                     android:id="@+id/tvProfileBio"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="7dp"
                     android:lineSpacingExtra="3dp"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp" />
 
-                <TextView
-                    android:id="@+id/tvStats"
+                <!-- Clean 1-Row Primary Self Actions -->
+                <LinearLayout
+                    android:id="@+id/selfActionsRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:visibility="gone" />
+                    android:layout_marginTop="14dp"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
 
-                <!-- Other User Actions -->
+                    <Button
+                        android:id="@+id/btnEditProfile"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1.15"
+                        android:backgroundTint="@color/surface_soft"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="✎ Tahrirlash"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="12dp" />
+
+                    <Button
+                        android:id="@+id/btnAnalytics"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="@color/surface_soft"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="📊 Studio"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="12dp" />
+
+                    <Button
+                        android:id="@+id/btnProfileMoreSelf"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="@color/brand_primary_soft"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="⚙ Vositalar"
+                        android:textAllCaps="false"
+                        android:textColor="@color/brand_primary"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="12dp" />
+                </LinearLayout>
+
+                <!-- Clean 1-Row Primary Other-User Actions -->
                 <LinearLayout
                     android:id="@+id/otherActionsRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="14dp"
                     android:orientation="vertical"
                     android:visibility="gone">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
                         android:orientation="horizontal">
 
                         <Button
@@ -261,21 +401,19 @@
                             android:layout_width="0dp"
                             android:layout_height="38dp"
                             android:layout_marginEnd="6dp"
-                            android:layout_weight="1.3"
+                            android:layout_weight="1.35"
                             android:backgroundTint="@color/brand_primary"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:minWidth="0dp"
                             android:minHeight="0dp"
                             android:paddingHorizontal="10dp"
-                            android:paddingTop="0dp"
-                            android:paddingBottom="0dp"
                             android:text="Obuna"
                             android:textAllCaps="false"
                             android:textColor="@color/brand_on_primary"
                             android:textSize="13sp"
                             android:textStyle="bold"
-                            app:cornerRadius="11dp" />
+                            app:cornerRadius="12dp" />
 
                         <Button
                             android:id="@+id/btnMessageUser"
@@ -290,20 +428,36 @@
                             android:minWidth="0dp"
                             android:minHeight="0dp"
                             android:paddingHorizontal="10dp"
-                            android:paddingTop="0dp"
-                            android:paddingBottom="0dp"
                             android:text="Xabar"
                             android:textAllCaps="false"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp"
-                            app:cornerRadius="11dp" />
+                            app:cornerRadius="12dp" />
+
+                        <Button
+                            android:id="@+id/btnAskAma"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="0.95"
+                            android:backgroundTint="@color/accent_soft"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingHorizontal="8dp"
+                            android:text="🎭 Savol"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12.5sp"
+                            app:cornerRadius="12dp" />
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnCallAudio"
+                            android:id="@+id/btnOtherMore"
                             style="@style/Widget.Material3.Button.TextButton"
                             android:layout_width="40dp"
                             android:layout_height="38dp"
-                            android:layout_marginEnd="6dp"
                             android:backgroundTint="@color/surface_soft"
                             android:insetLeft="0dp"
                             android:insetTop="0dp"
@@ -312,80 +466,12 @@
                             android:minWidth="0dp"
                             android:minHeight="0dp"
                             android:padding="0dp"
-                            app:cornerRadius="11dp"
-                            app:icon="@drawable/ic_phone"
+                            app:cornerRadius="12dp"
+                            app:icon="@drawable/ic_more_horiz"
                             app:iconGravity="textStart"
                             app:iconPadding="0dp"
                             app:iconSize="18dp"
                             app:iconTint="@color/text_primary" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnCallVideo"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="40dp"
-                            android:layout_height="38dp"
-                            android:backgroundTint="@color/surface_soft"
-                            android:insetLeft="0dp"
-                            android:insetTop="0dp"
-                            android:insetRight="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:minHeight="0dp"
-                            android:padding="0dp"
-                            app:cornerRadius="11dp"
-                            app:icon="@drawable/ic_video"
-                            app:iconGravity="textStart"
-                            app:iconPadding="0dp"
-                            app:iconSize="18dp"
-                            app:iconTint="@color/text_primary" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:orientation="horizontal">
-
-                        <Button
-                            android:id="@+id/btnBlockUser"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_marginEnd="6dp"
-                            android:layout_weight="1"
-                            android:backgroundTint="@color/surface_soft"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="10dp"
-                            android:paddingTop="0dp"
-                            android:paddingBottom="0dp"
-                            android:text="Bloklash"
-                            android:textAllCaps="false"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="12sp"
-                            app:cornerRadius="10dp" />
-
-                        <Button
-                            android:id="@+id/btnReportUser"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="0dp"
-                            android:layout_height="34dp"
-                            android:layout_weight="1"
-                            android:backgroundTint="@color/surface_soft"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="10dp"
-                            android:paddingTop="0dp"
-                            android:paddingBottom="0dp"
-                            android:text="Shikoyat"
-                            android:textAllCaps="false"
-                            android:textColor="@color/badge_red"
-                            android:textSize="12sp"
-                            app:cornerRadius="10dp" />
                     </LinearLayout>
 
                     <Button
@@ -393,338 +479,119 @@
                         style="@style/Widget.Material3.Button.TonalButton"
                         android:layout_width="match_parent"
                         android:layout_height="38dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:backgroundTint="@color/accent_soft"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minHeight="0dp"
-                        android:paddingTop="0dp"
-                        android:paddingBottom="0dp"
                         android:text="👑 VIP Obuna"
                         android:textAllCaps="false"
                         android:textColor="@color/brand_secondary"
                         android:textSize="13sp"
                         android:textStyle="bold"
                         android:visibility="gone"
-                        app:cornerRadius="11dp" />
+                        app:cornerRadius="12dp" />
                 </LinearLayout>
+            </LinearLayout>
 
-                <!-- Self Account Actions -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="vertical">
-
-                    <Button
-                        android:id="@+id/btnEditProfile"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="40dp"
-                        android:backgroundTint="@color/surface_soft"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="0dp"
-                        android:paddingTop="0dp"
-                        android:paddingBottom="0dp"
-                        android:text="Profilni tahrirlash"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13.5sp"
-                        android:textStyle="bold"
-                        android:visibility="gone"
-                        app:cornerRadius="11dp" />
-
-                    <Button
-                        android:id="@+id/btnVerifyEmail"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="38dp"
-                        android:layout_marginTop="6dp"
-                        android:backgroundTint="@color/brand_primary_soft"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="0dp"
-                        android:paddingTop="0dp"
-                        android:paddingBottom="0dp"
-                        android:text="Emailni tasdiqlash"
-                        android:textAllCaps="false"
-                        android:textColor="@color/brand_primary"
-                        android:visibility="gone"
-                        app:cornerRadius="11dp" />
-
-                    <Button
-                        android:id="@+id/btnVerifyPhone"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="38dp"
-                        android:layout_marginTop="6dp"
-                        android:backgroundTint="@color/brand_primary_soft"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="0dp"
-                        android:paddingTop="0dp"
-                        android:paddingBottom="0dp"
-                        android:text="Telefon raqamni SMS bilan tasdiqlash"
-                        android:textAllCaps="false"
-                        android:textColor="@color/brand_primary"
-                        android:visibility="gone"
-                        app:cornerRadius="11dp" />
-
-                    <Button
-                        android:id="@+id/btnToggle2fa"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="38dp"
-                        android:layout_marginTop="6dp"
-                        android:backgroundTint="@color/surface_soft"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="0dp"
-                        android:paddingTop="0dp"
-                        android:paddingBottom="0dp"
-                        android:text="2FA: O'chiq"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary"
-                        android:visibility="gone"
-                        app:cornerRadius="11dp" />
-                </LinearLayout>
-
-                <HorizontalScrollView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:scrollbars="none">
-
-                    <LinearLayout
-                        android:id="@+id/selfToolsRow"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:visibility="gone">
-
-                        <Button
-                            android:id="@+id/btnTogglePrivate"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="34dp"
-                            android:layout_marginEnd="6dp"
-                            android:backgroundTint="@color/surface_soft"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="12dp"
-                            android:paddingTop="0dp"
-                            android:paddingBottom="0dp"
-                            android:text="Ochiq"
-                            android:textAllCaps="false"
-                            android:textColor="@color/text_primary"
-                            android:textSize="12sp"
-                            app:cornerRadius="11dp" />
-
-                        <Button
-                            android:id="@+id/btnFollowRequests"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="34dp"
-                            android:layout_marginEnd="6dp"
-                            android:backgroundTint="@color/surface_soft"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="12dp"
-                            android:paddingTop="0dp"
-                            android:paddingBottom="0dp"
-                            android:text="So'rovlar"
-                            android:textAllCaps="false"
-                            android:textColor="@color/text_primary"
-                            android:textSize="12sp"
-                            app:cornerRadius="11dp" />
-
-                        <Button
-                            android:id="@+id/btnAnalytics"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="34dp"
-                            android:layout_marginEnd="6dp"
-                            android:backgroundTint="@color/surface_soft"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="12dp"
-                            android:paddingTop="0dp"
-                            android:paddingBottom="0dp"
-                            android:text="Statistika"
-                            android:textAllCaps="false"
-                            android:textColor="@color/text_primary"
-                            android:textSize="12sp"
-                            app:cornerRadius="11dp" />
-
-                        <Button
-                            android:id="@+id/btnSessions"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="34dp"
-                            android:layout_marginEnd="6dp"
-                            android:backgroundTint="@color/surface_soft"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="12dp"
-                            android:paddingTop="0dp"
-                            android:paddingBottom="0dp"
-                            android:text="Seanslar"
-                            android:textAllCaps="false"
-                            android:textColor="@color/text_primary"
-                            android:textSize="12sp"
-                            app:cornerRadius="11dp" />
-
-                        <Button
-                            android:id="@+id/btnVipSettings"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="34dp"
-                            android:layout_marginEnd="6dp"
-                            android:backgroundTint="@color/surface_soft"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="12dp"
-                            android:paddingTop="0dp"
-                            android:paddingBottom="0dp"
-                            android:text="👑 VIP narxi"
-                            android:textAllCaps="false"
-                            android:textColor="@color/text_primary"
-                            android:textSize="12sp"
-                            app:cornerRadius="11dp" />
-
-                        <Button
-                            android:id="@+id/btnPayouts"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="34dp"
-                            android:backgroundTint="@color/surface_soft"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="12dp"
-                            android:paddingTop="0dp"
-                            android:paddingBottom="0dp"
-                            android:text="💸 Pul yechish"
-                            android:textAllCaps="false"
-                            android:textColor="@color/text_primary"
-                            android:textSize="12sp"
-                            app:cornerRadius="11dp" />
-                    </LinearLayout>
-                </HorizontalScrollView>
+            <!-- Content Filter Tabs -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="10dp"
+                android:scrollbars="none">
 
                 <LinearLayout
-                    android:id="@+id/v7ProfileRow"
-                    android:layout_width="match_parent"
+                    android:id="@+id/profileTabsRow"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
                     android:orientation="horizontal">
 
-                    <Button
-                        android:id="@+id/btnAmaInbox"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="38dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:backgroundTint="@color/surface_soft"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minWidth="0dp"
-                        android:minHeight="0dp"
-                        android:paddingHorizontal="8dp"
-                        android:paddingTop="0dp"
-                        android:paddingBottom="0dp"
-                        android:text="AMA"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary"
-                        android:textSize="12sp"
-                        android:visibility="gone"
-                        app:cornerRadius="11dp" />
+                    <TextView
+                        android:id="@+id/tabProfilePosts"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_pill_blue"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="14dp"
+                        android:text="📝 Postlar"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold" />
 
-                    <Button
-                        android:id="@+id/btnProfileWallet"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="38dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1.3"
-                        android:backgroundTint="@color/success_bg"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minWidth="0dp"
-                        android:minHeight="0dp"
-                        android:paddingHorizontal="8dp"
-                        android:paddingTop="0dp"
-                        android:paddingBottom="0dp"
-                        android:text="Hamyon"
-                        android:textAllCaps="false"
-                        android:textColor="@color/success_text"
-                        android:textSize="12sp"
+                    <TextView
+                        android:id="@+id/tabProfileMedia"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_chip_soft"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="14dp"
+                        android:text="🖼 Media"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tabProfileSaved"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_chip_soft"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="14dp"
+                        android:text="🔖 Saqlanganlar"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12.5sp"
                         android:textStyle="bold"
-                        android:visibility="gone"
-                        app:cornerRadius="11dp" />
+                        android:visibility="gone" />
 
-                    <Button
-                        android:id="@+id/btnAskAma"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="38dp"
-                        android:layout_weight="1"
-                        android:backgroundTint="@color/accent_soft"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minWidth="0dp"
-                        android:minHeight="0dp"
-                        android:paddingHorizontal="8dp"
-                        android:paddingTop="0dp"
-                        android:paddingBottom="0dp"
-                        android:text="Anonim savol"
-                        android:textAllCaps="false"
+                    <TextView
+                        android:id="@+id/tabProfileArchived"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_chip_soft"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="14dp"
+                        android:text="📦 Arxiv"
                         android:textColor="@color/text_primary"
-                        android:textSize="12sp"
-                        android:visibility="gone"
-                        app:cornerRadius="11dp" />
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
                 </LinearLayout>
-
-                <Button
-                    android:id="@+id/btnAdminPanel"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="40dp"
-                    android:layout_marginTop="8dp"
-                    android:backgroundTint="@color/brand_primary_soft"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minHeight="0dp"
-                    android:paddingTop="0dp"
-                    android:paddingBottom="0dp"
-                    android:text="Admin Panel"
-                    android:textAllCaps="false"
-                    android:textColor="@color/brand_primary"
-                    android:textStyle="bold"
-                    android:visibility="gone"
-                    app:cornerRadius="11dp"
-                    app:icon="@drawable/ic_shield"
-                    app:iconGravity="textStart"
-                    app:iconTint="@color/brand_primary" />
-            </LinearLayout>
+            </HorizontalScrollView>
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="0.8dp"
                 android:background="@color/divider_line" />
+
+            <TextView
+                android:id="@+id/tvSavedCollectionFilter"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginHorizontal="14dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_chip_soft"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="14dp"
+                android:text="📁 To'plam: Barchasi ▾"
+                android:textColor="@color/text_primary"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/tvPrivateNotice"

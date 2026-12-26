@@ -25,14 +25,21 @@ import org.webrtc.SessionDescription
 import uz.socialmvp.app.data.local.TokenManager
 import uz.socialmvp.app.data.model.DonateStreamRequest
 import uz.socialmvp.app.data.model.IceServerDto
+import uz.socialmvp.app.data.model.LiveCommentDto
 import uz.socialmvp.app.data.model.LiveStreamInfo
 import uz.socialmvp.app.data.model.RtcSignalDto
 import uz.socialmvp.app.data.model.RtcSignalRequest
 import uz.socialmvp.app.data.model.SendGiftRequest
+import uz.socialmvp.app.data.model.StreamAssignModRequest
 import uz.socialmvp.app.data.model.StreamCommentRequest
+import uz.socialmvp.app.data.model.StreamDeleteCommentRequest
 import uz.socialmvp.app.data.model.StreamIdRequest
+import uz.socialmvp.app.data.model.StreamKickUserRequest
 import uz.socialmvp.app.data.model.StreamPvpVoteRequest
+import uz.socialmvp.app.data.model.StreamSaveVodRequest
 import uz.socialmvp.app.data.model.StreamStartRequest
+import uz.socialmvp.app.ui.common.SheetAction
+import uz.socialmvp.app.ui.common.showModernBottomSheet
 import uz.socialmvp.app.ui.common.showGiftCelebration
 import uz.socialmvp.app.ui.shop.ShopStyleHelper
 import uz.socialmvp.app.data.remote.RetrofitClient
@@ -57,6 +64,8 @@ class LiveStreamActivity : AppCompatActivity() {
     private var connectedChallengerId = 0
     private var isHost = false
     private var isChallenger = false
+    private var isModerator = false
+    private var isScreenSharing = false
     private var lastSignalId = 0L
     private var lastCommentId = 0
     private var lastGiftId = 0L
@@ -80,6 +89,7 @@ class LiveStreamActivity : AppCompatActivity() {
         }
     }
     private val liveComments = mutableListOf<String>()
+    private val recentCommentObjs = mutableListOf<LiveCommentDto>()
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -135,6 +145,10 @@ class LiveStreamActivity : AppCompatActivity() {
         binding.btnSendLiveGift.setOnClickListener { showLiveGiftDialog() }
         binding.btnDonateLiveGoal.setOnClickListener { showDonateGoalDialog() }
         binding.btnPvpRematch.setOnClickListener { triggerRematch() }
+        binding.btnToggleScreenShare.setOnClickListener { toggleScreenShareState() }
+        binding.btnAssignLiveMod.setOnClickListener { showAssignModDialog() }
+        binding.btnModerateLiveChat.setOnClickListener { showModerationDialog() }
+        binding.btnSaveLiveVod.setOnClickListener { showSaveVodDialog() }
         binding.btnRefreshStreams.setOnClickListener { loadStreams() }
         binding.btnEndOrLeaveLive.setOnClickListener { exitLiveStage() }
         binding.btnSendLiveComment.setOnClickListener { sendLiveComment() }
@@ -332,17 +346,21 @@ class LiveStreamActivity : AppCompatActivity() {
         binding.lobbySection.visibility = View.GONE
         binding.liveStageSection.visibility = View.VISIBLE
         liveComments.clear()
+        recentCommentObjs.clear()
         binding.tvLiveComments.text = ""
         syncPvpHud(stream)
     }
 
     private fun syncPvpHud(stream: LiveStreamInfo) {
         challengerId = stream.challengerId ?: 0
+        isModerator = stream.isModerator || isHost
+        isScreenSharing = stream.screenSharing
         val isPvp = stream.streamMode == "pvp"
         val hostTag = "@${stream.hostUsername ?: "host"}"
         val oppTag = if (challengerId > 0) "@${stream.challengerUsername ?: "raqib"}" else "Raqib kutilmoqda"
+        val screenBadge = if (stream.screenSharing) " • 🖥 Ekran" else ""
 
-        binding.tvLiveTitle.text = if (isPvp) "⚔️ ${stream.title} ($hostTag vs $oppTag)" else "${stream.title} • $hostTag"
+        binding.tvLiveTitle.text = (if (isPvp) "⚔️ ${stream.title} ($hostTag vs $oppTag)" else "${stream.title} • $hostTag") + screenBadge
         binding.tvLiveViewers.text = "👁 ${stream.viewersCount}"
 
         binding.llPvpHud.visibility = if (isPvp) View.VISIBLE else View.GONE
@@ -350,6 +368,11 @@ class LiveStreamActivity : AppCompatActivity() {
         binding.btnJoinPvpStage.visibility = if (isPvp && challengerId == 0 && !isHost && !isChallenger) View.VISIBLE else View.GONE
         binding.btnSendLiveGift.visibility = if (!isHost) View.VISIBLE else View.GONE
         binding.btnDonateLiveGoal.visibility = if (!isHost && stream.goalTargetUzs > 0) View.VISIBLE else View.GONE
+        binding.btnToggleScreenShare.visibility = if (isHost) View.VISIBLE else View.GONE
+        binding.btnToggleScreenShare.text = if (stream.screenSharing) "⏹ Ekran" else "🖥 Ekran"
+        binding.btnAssignLiveMod.visibility = if (isHost) View.VISIBLE else View.GONE
+        binding.btnModerateLiveChat.visibility = if (isHost || isModerator) View.VISIBLE else View.GONE
+        binding.btnSaveLiveVod.visibility = if (isHost) View.VISIBLE else View.GONE
         if (stream.goalTargetUzs > 0) {
             binding.llLiveGoalHud.visibility = View.VISIBLE
             val pct = stream.goalPercent.coerceIn(0, 100)
@@ -434,8 +457,11 @@ class LiveStreamActivity : AppCompatActivity() {
 
                     res.comments.forEach { c ->
                         lastCommentId = maxOf(lastCommentId, c.id)
+                        recentCommentObjs.add(c)
+                        if (recentCommentObjs.size > 40) recentCommentObjs.removeAt(0)
                         liveComments.add("@${c.username}: ${c.content}")
                     }
+                    binding.etLiveComment.hint = if (res.isMuted) "🔇 Siz chatdan o'chirilgansiz" else "Efirga izoh..."
                     if (res.comments.isNotEmpty()) {
                         binding.tvLiveComments.text = liveComments.takeLast(12).joinToString("\n")
                     }
@@ -454,9 +480,131 @@ class LiveStreamActivity : AppCompatActivity() {
                         }
                     }
                     res.signals.forEach { handleSignal(it) }
+                }.onFailure { err ->
+                    val msg = RetrofitClient.parseError(err)
+                    if (msg.contains("chiqaril", ignoreCase = true) || err.message?.contains("403") == true) {
+                        Toast.makeText(this@LiveStreamActivity, msg, Toast.LENGTH_LONG).show()
+                        exitLiveStage(notify = false)
+                    }
                 }
             }
         }
+    }
+
+    private fun toggleScreenShareState() {
+        val sid = activeStreamId
+        if (sid <= 0) return
+        val api = RetrofitClient.getApiService(tokenManager)
+        lifecycleScope.launch {
+            runCatching {
+                val res = api.toggleStreamScreen(request = StreamIdRequest(sid))
+                res.stream?.let { syncPvpHud(it) }
+                Toast.makeText(
+                    this@LiveStreamActivity,
+                    if (res.screenSharing) "🖥 Ekran ulashish holati yoqildi" else "📷 Kamera holatiga qaytildi",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure {
+                Toast.makeText(this@LiveStreamActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun showAssignModDialog() {
+        val sid = activeStreamId
+        if (sid <= 0) return
+        val et = android.widget.EditText(this).apply { hint = "@username (masalan: ali)" }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("🛡 Moderator tayinlash")
+            .setView(et)
+            .setPositiveButton("Tayinlash") { _, _ ->
+                val uname = et.text.toString().trim().removePrefix("@")
+                if (uname.isEmpty()) return@setPositiveButton
+                val api = RetrofitClient.getApiService(tokenManager)
+                lifecycleScope.launch {
+                    runCatching {
+                        val res = api.assignStreamMod(request = StreamAssignModRequest(sid, uname))
+                        Toast.makeText(this@LiveStreamActivity, res.message ?: "Moderator tayinlandi!", Toast.LENGTH_SHORT).show()
+                    }.onFailure {
+                        Toast.makeText(this@LiveStreamActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
+    private fun showModerationDialog() {
+        val sid = activeStreamId
+        if (sid <= 0) return
+        if (recentCommentObjs.isEmpty()) {
+            Toast.makeText(this, "Hali moderatsiya uchun izohlar yo'q", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val list = recentCommentObjs.reversed()
+        val labels = list.map { "@${it.username}: ${it.content}" }.toTypedArray()
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("🧹 Izohni boshqarish")
+            .setItems(labels) { _, idx ->
+                val target = list[idx]
+                val api = RetrofitClient.getApiService(tokenManager)
+                showModernBottomSheet(
+                    title = "@${target.username}",
+                    subtitle = target.content,
+                    actions = listOf(
+                        SheetAction("🗑", "Izohni o'chirish") {
+                            lifecycleScope.launch {
+                                runCatching {
+                                    api.deleteStreamComment(request = StreamDeleteCommentRequest(sid, target.id))
+                                    recentCommentObjs.removeAll { it.id == target.id }
+                                    Toast.makeText(this@LiveStreamActivity, "Izoh o'chirildi", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        SheetAction("🔇", "Chatdan o'chirish (Mute)") {
+                            lifecycleScope.launch {
+                                runCatching {
+                                    val r = api.kickStreamUser(request = StreamKickUserRequest(sid, target.userId, "mute"))
+                                    Toast.makeText(this@LiveStreamActivity, r.message ?: "Mute qilindi", Toast.LENGTH_SHORT).show()
+                                }.onFailure { Toast.makeText(this@LiveStreamActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show() }
+                            }
+                        },
+                        SheetAction("⛔", "Efirdan chiqarish (Kick)", isDestructive = true) {
+                            lifecycleScope.launch {
+                                runCatching {
+                                    val r = api.kickStreamUser(request = StreamKickUserRequest(sid, target.userId, "kick"))
+                                    Toast.makeText(this@LiveStreamActivity, r.message ?: "Efirdan chiqarildi", Toast.LENGTH_SHORT).show()
+                                }.onFailure { Toast.makeText(this@LiveStreamActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show() }
+                            }
+                        }
+                    )
+                )
+            }
+            .setNegativeButton("Yopish", null)
+            .show()
+    }
+
+    private fun showSaveVodDialog() {
+        val sid = activeStreamId
+        if (sid <= 0) return
+        val et = android.widget.EditText(this).apply { hint = "VOD yozuvi sarlavhasi (ixtiyoriy)" }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("💾 Efir yozuvini lentaga saqlash")
+            .setView(et)
+            .setPositiveButton("Saqlash") { _, _ ->
+                val cap = et.text.toString().trim().takeIf { it.isNotEmpty() }
+                val api = RetrofitClient.getApiService(tokenManager)
+                lifecycleScope.launch {
+                    runCatching {
+                        val res = api.saveStreamVod(request = StreamSaveVodRequest(sid, cap))
+                        Toast.makeText(this@LiveStreamActivity, res.message ?: "VOD lentaga joylandi!", Toast.LENGTH_LONG).show()
+                    }.onFailure {
+                        Toast.makeText(this@LiveStreamActivity, RetrofitClient.parseError(it), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
     }
 
     private fun createOutboundPeer(
@@ -633,6 +781,8 @@ class LiveStreamActivity : AppCompatActivity() {
         activeStreamId = 0
         isHost = false
         isChallenger = false
+        isModerator = false
+        isScreenSharing = false
         hostId = 0
         challengerId = 0
         lastSignalId = 0

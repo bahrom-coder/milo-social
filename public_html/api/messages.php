@@ -37,6 +37,12 @@ try {
             handleArchiveConversation($pdo, $userId, $input);
         } elseif ($action === 'forward') {
             handleForwardMessage($pdo, $userId, $input);
+        } elseif ($action === 'view_once') {
+            handleOpenViewOnceMessage($pdo, $userId, $input);
+        } elseif ($action === 'game_start') {
+            handleStartChatGame($pdo, $userId, $input);
+        } elseif ($action === 'game_move') {
+            handleMoveChatGame($pdo, $userId, $input);
         } else {
             handleSendMessage($pdo, $userId, $input);
         }
@@ -148,7 +154,8 @@ function handleGetThread(PDO $pdo, int $userId, int $partnerId): never
 
     $sql = 'SELECT m.id, m.sender_id, m.receiver_id, m.reply_to_id, m.content, m.image_path, m.audio_path,
                    m.video_note_path, m.file_path, m.file_name, m.file_size, m.forwarded_from_username, m.is_pinned,
-                   m.sticker_code, m.is_read, m.updated_at, m.is_deleted, m.expires_at, m.created_at,
+                   m.sticker_code, m.is_read, m.updated_at, m.is_deleted, m.expires_at,
+                   m.message_type, m.is_view_once, m.viewed_at, m.game_data_json, m.created_at,
                    rm.content AS reply_content, rm.is_deleted AS reply_deleted, ru.username AS reply_username
             FROM messages m
             LEFT JOIN messages rm ON rm.id = m.reply_to_id
@@ -178,7 +185,8 @@ function handleGetThread(PDO $pdo, int $userId, int $partnerId): never
         $updStmt = $pdo->prepare(
             'SELECT m.id, m.sender_id, m.receiver_id, m.reply_to_id, m.content, m.image_path, m.audio_path,
                     m.video_note_path, m.file_path, m.file_name, m.file_size, m.forwarded_from_username, m.is_pinned,
-                    m.sticker_code, m.is_read, m.updated_at, m.is_deleted, m.expires_at, m.created_at,
+                    m.sticker_code, m.is_read, m.updated_at, m.is_deleted, m.expires_at,
+                    m.message_type, m.is_view_once, m.viewed_at, m.game_data_json, m.created_at,
                     rm.content AS reply_content, rm.is_deleted AS reply_deleted, ru.username AS reply_username
              FROM messages m
              LEFT JOIN messages rm ON rm.id = m.reply_to_id
@@ -245,6 +253,7 @@ function handleSendMessage(PDO $pdo, int $userId, array $input): never
     }
     $ttlSeconds  = max(0, min(86400, (int) ($input['ttl_seconds'] ?? 0)));
     $expiresSql  = $ttlSeconds > 0 ? date('Y-m-d H:i:s', time() + $ttlSeconds) : null;
+    $isViewOnce  = !empty($input['is_view_once']) ? 1 : 0;
 
     if ($receiverId <= 0 || $receiverId === $userId) {
         jsonError('To\'g\'ri receiver_id ko\'rsatilishi shart', 422);
@@ -295,11 +304,15 @@ function handleSendMessage(PDO $pdo, int $userId, array $input): never
     $audioPath     = $hasAudio ? saveUploadedMedia($_FILES['audio'], 'audio') : null;
     $videoNotePath = $hasVideoNote ? saveUploadedMedia($_FILES['video_note'], 'video_note') : null;
     $docMeta       = $hasDoc ? saveUploadedDocument($_FILES['document']) : null;
+    if ($isViewOnce === 1 && $imagePath === null && $videoNotePath === null) {
+        $isViewOnce = 0;
+    }
+    $msgType       = $isViewOnce === 1 ? 'view_once' : 'normal';
 
     try {
         $ins = $pdo->prepare(
-            'INSERT INTO messages (sender_id, receiver_id, reply_to_id, content, image_path, audio_path, video_note_path, file_path, file_name, file_size, sticker_code, expires_at)
-             VALUES (:sender, :receiver, :reply_to_id, :content, :image_path, :audio_path, :vnote, :fpath, :fname, :fsize, :sticker, :exp)'
+            'INSERT INTO messages (sender_id, receiver_id, reply_to_id, content, image_path, audio_path, video_note_path, file_path, file_name, file_size, sticker_code, expires_at, message_type, is_view_once)
+             VALUES (:sender, :receiver, :reply_to_id, :content, :image_path, :audio_path, :vnote, :fpath, :fname, :fsize, :sticker, :exp, :mtype, :vo)'
         );
         $ins->execute([
             ':sender'      => $userId,
@@ -314,6 +327,8 @@ function handleSendMessage(PDO $pdo, int $userId, array $input): never
             ':fsize'       => $docMeta ? $docMeta['size'] : null,
             ':sticker'     => $stickerObj ? $stickerObj['code'] : null,
             ':exp'         => $expiresSql,
+            ':mtype'       => $msgType,
+            ':vo'          => $isViewOnce,
         ]);
 
         $msgId = (int) $pdo->lastInsertId();
@@ -324,7 +339,8 @@ function handleSendMessage(PDO $pdo, int $userId, array $input): never
         $fetch = $pdo->prepare(
             'SELECT m.id, m.sender_id, m.receiver_id, m.reply_to_id, m.content, m.image_path, m.audio_path,
                     m.video_note_path, m.file_path, m.file_name, m.file_size, m.forwarded_from_username, m.is_pinned,
-                    m.sticker_code, m.is_read, m.updated_at, m.is_deleted, m.expires_at, m.created_at,
+                    m.sticker_code, m.is_read, m.updated_at, m.is_deleted, m.expires_at,
+                    m.message_type, m.is_view_once, m.viewed_at, m.game_data_json, m.created_at,
                     rm.content AS reply_content, rm.is_deleted AS reply_deleted, ru.username AS reply_username
              FROM messages m
              LEFT JOIN messages rm ON rm.id = m.reply_to_id
@@ -484,9 +500,13 @@ function handleDeleteMessage(PDO $pdo, int $userId, array $input): never
 
 function formatMessageRow(array $row, int $currentUserId): array
 {
-    $senderId  = (int) $row['sender_id'];
-    $isDeleted = (bool) ((int) ($row['is_deleted'] ?? 0));
-    $replyToId = ($row['reply_to_id'] ?? null) !== null ? (int) $row['reply_to_id'] : null;
+    $senderId   = (int) $row['sender_id'];
+    $isDeleted  = (bool) ((int) ($row['is_deleted'] ?? 0));
+    $isMine     = $senderId === $currentUserId;
+    $isViewOnce = (bool) ((int) ($row['is_view_once'] ?? 0));
+    $isViewed   = !empty($row['viewed_at']);
+    $msgType    = (string) ($row['message_type'] ?? 'normal');
+    $replyToId  = ($row['reply_to_id'] ?? null) !== null ? (int) $row['reply_to_id'] : null;
 
     $replyTo = null;
     if ($replyToId !== null && ($row['reply_username'] ?? null) !== null) {
@@ -499,6 +519,22 @@ function formatMessageRow(array $row, int $currentUserId): array
         ];
     }
 
+    $hideMediaForViewOnce = $isDeleted || ($isViewOnce && ($isViewed || !$isMine));
+
+    $gameData = null;
+    if (!$isDeleted && !empty($row['game_data_json'])) {
+        $gd = json_decode((string) $row['game_data_json'], true);
+        if (is_array($gd)) {
+            if (($gd['type'] ?? '') === 'rps' && ($gd['status'] ?? 'waiting') === 'waiting') {
+                // Raqib yashirin yurishni ko'rmasligi uchun niqoblaymiz
+                if ($currentUserId !== (int) ($gd['p1'] ?? 0) && !empty($gd['p1_move'])) {
+                    $gd['p1_move'] = 'hidden';
+                }
+            }
+            $gameData = $gd;
+        }
+    }
+
     return [
         'id'              => (int) $row['id'],
         'sender_id'       => $senderId,
@@ -506,9 +542,9 @@ function formatMessageRow(array $row, int $currentUserId): array
         'reply_to_id'     => $replyToId,
         'reply_to'        => $replyTo,
         'content'         => $isDeleted ? '' : (string) $row['content'],
-        'image_path'      => $isDeleted ? null : ($row['image_path'] !== null ? (string) $row['image_path'] : null),
+        'image_path'      => $hideMediaForViewOnce ? null : ($row['image_path'] !== null ? (string) $row['image_path'] : null),
         'audio_path'      => $isDeleted ? null : (($row['audio_path'] ?? null) !== null ? (string) $row['audio_path'] : null),
-        'video_note_path' => $isDeleted ? null : (($row['video_note_path'] ?? null) !== null ? (string) $row['video_note_path'] : null),
+        'video_note_path' => $hideMediaForViewOnce ? null : (($row['video_note_path'] ?? null) !== null ? (string) $row['video_note_path'] : null),
         'file_path'       => $isDeleted ? null : (($row['file_path'] ?? null) !== null ? (string) $row['file_path'] : null),
         'file_name'       => $isDeleted ? null : (($row['file_name'] ?? null) !== null ? (string) $row['file_name'] : null),
         'file_size'       => $isDeleted ? null : (($row['file_size'] ?? null) !== null ? (int) $row['file_size'] : null),
@@ -516,10 +552,14 @@ function formatMessageRow(array $row, int $currentUserId): array
         'is_pinned'       => (bool) ((int) ($row['is_pinned'] ?? 0)),
         'sticker'         => $isDeleted ? null : resolveSticker($row['sticker_code'] ?? null),
         'expires_at'      => ($row['expires_at'] ?? null) !== null ? (string) $row['expires_at'] : null,
+        'message_type'    => $msgType,
+        'is_view_once'    => $isViewOnce,
+        'is_viewed'       => $isViewed,
+        'game_data'       => $gameData,
         'is_read'         => (bool) ((int) $row['is_read']),
         'is_deleted'      => $isDeleted,
         'updated_at'      => ($row['updated_at'] ?? null) !== null ? (string) $row['updated_at'] : null,
-        'is_mine'         => $senderId === $currentUserId,
+        'is_mine'         => $isMine,
         'created_at'      => (string) $row['created_at'],
     ];
 }
@@ -603,4 +643,218 @@ function handleForwardMessage(PDO $pdo, int $userId, array $input): never
     ]);
     createNotification($pdo, $targetId, $userId, 'message', null);
     jsonResponse(['success' => true, 'message' => 'Xabar yo\'naltirildi'], 201);
+}
+
+function handleOpenViewOnceMessage(PDO $pdo, int $userId, array $input): never
+{
+    $msgId = (int) ($input['message_id'] ?? 0);
+    if ($msgId <= 0) jsonError('message_id kerak', 422);
+
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare('SELECT * FROM messages WHERE id = :id LIMIT 1 FOR UPDATE');
+        $st->execute([':id' => $msgId]);
+        $m = $st->fetch();
+        if (!$m || (int) $m['is_deleted'] === 1 || (int) $m['is_view_once'] !== 1) {
+            $pdo->rollBack();
+            jsonError('Bir martalik media topilmadi', 404);
+        }
+        if ((int) $m['receiver_id'] !== $userId && (int) $m['sender_id'] !== $userId) {
+            $pdo->rollBack();
+            jsonError('Ruxsat yo\'q', 403);
+        }
+        if ((int) $m['receiver_id'] !== $userId) {
+            $pdo->rollBack();
+            jsonError('Bir martalik mediani faqat qabul qiluvchi ochishi mumkin', 403);
+        }
+        if (!empty($m['viewed_at'])) {
+            $pdo->rollBack();
+            jsonError('Bu media allaqachon 1 marta ko\'rilgan va o\'chirilgan', 410);
+        }
+
+        $imgPath = $m['image_path'] !== null ? (string) $m['image_path'] : null;
+        $vidPath = $m['video_note_path'] !== null ? (string) $m['video_note_path'] : null;
+
+        $pdo->prepare('UPDATE messages SET viewed_at = NOW(), updated_at = NOW() WHERE id = :id')
+            ->execute([':id' => $msgId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+
+    jsonResponse([
+        'success'         => true,
+        'message_id'      => $msgId,
+        'image_path'      => $imgPath,
+        'video_note_path' => $vidPath,
+    ]);
+}
+
+function handleStartChatGame(PDO $pdo, int $userId, array $input): never
+{
+    $receiverId = (int) ($input['receiver_id'] ?? 0);
+    $gameType   = strtolower(trim((string) ($input['game_type'] ?? 'xo')));
+    $betCoins   = max(0, min(500, (int) ($input['bet_coins'] ?? 0)));
+    if (!in_array($gameType, ['xo', 'rps'], true)) jsonError('O\'yin turi xo yoki rps bo\'lishi kerak', 422);
+    if ($receiverId <= 0 || $receiverId === $userId) jsonError('receiver_id kerak', 422);
+    if (isBlockedBetween($pdo, $userId, $receiverId)) jsonError('Yozishma bloklangan', 403);
+
+    $p1Move = strtolower(trim((string) ($input['move'] ?? '')));
+    if ($gameType === 'rps' && !in_array($p1Move, ['rock', 'paper', 'scissors'], true)) {
+        $p1Move = ['rock', 'paper', 'scissors'][random_int(0, 2)];
+    }
+
+    if ($gameType === 'xo') {
+        $gameData = [
+            'type'      => 'xo',
+            'p1'        => $userId,
+            'p2'        => $receiverId,
+            'turn_id'   => $receiverId,
+            'board'     => array_fill(0, 9, null),
+            'winner_id' => null,
+            'draw'      => false,
+            'status'    => 'active',
+            'bet_coins' => 0,
+        ];
+        $label = '🎮 Mini-o\'yin: X-O (Tic-Tac-Toe)';
+    } else {
+        $gameData = [
+            'type'      => 'rps',
+            'p1'        => $userId,
+            'p2'        => $receiverId,
+            'p1_move'   => $p1Move,
+            'p2_move'   => null,
+            'winner_id' => null,
+            'draw'      => false,
+            'status'    => 'waiting',
+            'bet_coins' => 0,
+        ];
+        $label = '✊✌✋ Mini-o\'yin: Tosh-Qaychi-Qog\'oz';
+    }
+
+    $pdo->prepare(
+        "INSERT INTO messages (sender_id, receiver_id, content, message_type, game_data_json)
+         VALUES (:s, :r, :c, 'game', :gd)"
+    )->execute([
+        ':s'  => $userId,
+        ':r'  => $receiverId,
+        ':c'  => $label,
+        ':gd' => json_encode($gameData, JSON_UNESCAPED_UNICODE),
+    ]);
+    $msgId = (int) $pdo->lastInsertId();
+    createNotification($pdo, $receiverId, $userId, 'message', null);
+
+    $fetch = $pdo->prepare(
+        'SELECT m.id, m.sender_id, m.receiver_id, m.reply_to_id, m.content, m.image_path, m.audio_path,
+                m.video_note_path, m.file_path, m.file_name, m.file_size, m.forwarded_from_username, m.is_pinned,
+                m.sticker_code, m.is_read, m.updated_at, m.is_deleted, m.expires_at,
+                m.message_type, m.is_view_once, m.viewed_at, m.game_data_json, m.created_at,
+                NULL AS reply_content, 0 AS reply_deleted, NULL AS reply_username
+         FROM messages m WHERE m.id = :id LIMIT 1'
+    );
+    $fetch->execute([':id' => $msgId]);
+    $msg = formatMessageRow($fetch->fetch(), $userId);
+    $msg['reactions'] = [];
+    jsonResponse(['success' => true, 'message' => $msg], 201);
+}
+
+function handleMoveChatGame(PDO $pdo, int $userId, array $input): never
+{
+    $msgId = (int) ($input['message_id'] ?? 0);
+    if ($msgId <= 0) jsonError('message_id kerak', 422);
+
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare("SELECT * FROM messages WHERE id = :id AND message_type = 'game' LIMIT 1 FOR UPDATE");
+        $st->execute([':id' => $msgId]);
+        $m = $st->fetch();
+        if (!$m || (int) $m['is_deleted'] === 1) {
+            $pdo->rollBack();
+            jsonError('O\'yin xabari topilmadi', 404);
+        }
+
+        $gd = json_decode((string) $m['game_data_json'], true);
+        if (!is_array($gd)) {
+            $pdo->rollBack();
+            jsonError('O\'yin holati buzilgan', 400);
+        }
+        $p1 = (int) ($gd['p1'] ?? 0);
+        $p2 = (int) ($gd['p2'] ?? 0);
+        if ($userId !== $p1 && $userId !== $p2) {
+            $pdo->rollBack();
+            jsonError('Siz bu o\'yin ishtirokchisi emassiz', 403);
+        }
+        if (($gd['status'] ?? '') === 'finished') {
+            $pdo->rollBack();
+            jsonError('Bu o\'yin allaqachon tugagan', 409);
+        }
+
+        if (($gd['type'] ?? '') === 'xo') {
+            if ((int) ($gd['turn_id'] ?? 0) !== $userId) {
+                $pdo->rollBack();
+                jsonError('Hozir raqib navbati', 409);
+            }
+            $cell = (int) ($input['cell'] ?? -1);
+            $board = $gd['board'] ?? array_fill(0, 9, null);
+            if ($cell < 0 || $cell > 8 || $board[$cell] !== null) {
+                $pdo->rollBack();
+                jsonError('Bo\'sh katak tanlang', 422);
+            }
+            $mark         = $userId === $p1 ? 'X' : 'O';
+            $board[$cell] = $mark;
+            $gd['board']  = $board;
+
+            $lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+            $winMark = null;
+            foreach ($lines as [$a, $b, $c]) {
+                if ($board[$a] !== null && $board[$a] === $board[$b] && $board[$b] === $board[$c]) {
+                    $winMark = $board[$a];
+                    break;
+                }
+            }
+            if ($winMark !== null) {
+                $gd['winner_id'] = $winMark === 'X' ? $p1 : $p2;
+                $gd['status']    = 'finished';
+            } elseif (!in_array(null, $board, true)) {
+                $gd['draw']   = true;
+                $gd['status'] = 'finished';
+            } else {
+                $gd['turn_id'] = $userId === $p1 ? $p2 : $p1;
+            }
+        } elseif (($gd['type'] ?? '') === 'rps') {
+            if ($userId !== $p2) {
+                $pdo->rollBack();
+                jsonError('Siz allaqachon tanlov qilgansiz — raqib javobini kuting', 409);
+            }
+            $p2Move = strtolower(trim((string) ($input['move'] ?? '')));
+            if (!in_array($p2Move, ['rock', 'paper', 'scissors'], true)) {
+                $pdo->rollBack();
+                jsonError('rock, paper yoki scissors tanlang', 422);
+            }
+            $p1Move = (string) ($gd['p1_move'] ?? 'rock');
+            $gd['p2_move'] = $p2Move;
+            $gd['status']  = 'finished';
+            if ($p1Move === $p2Move) {
+                $gd['draw'] = true;
+            } elseif (
+                ($p1Move === 'rock' && $p2Move === 'scissors')
+                || ($p1Move === 'paper' && $p2Move === 'rock')
+                || ($p1Move === 'scissors' && $p2Move === 'paper')
+            ) {
+                $gd['winner_id'] = $p1;
+            } else {
+                $gd['winner_id'] = $p2;
+            }
+        }
+
+        $pdo->prepare('UPDATE messages SET game_data_json = :gd, updated_at = NOW() WHERE id = :id')
+            ->execute([':gd' => json_encode($gd, JSON_UNESCAPED_UNICODE), ':id' => $msgId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+
+    jsonResponse(['success' => true, 'message_id' => $msgId, 'game_data' => $gd]);
 }

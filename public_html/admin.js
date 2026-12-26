@@ -91,6 +91,8 @@ function bindAdminUiEvents() {
     if (usrSearch) usrSearch.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadAdminUsers(); });
     const createUserBtn = document.getElementById('adminCreateUserBtn');
     if (createUserBtn) createUserBtn.addEventListener('click', openCreateUserModal);
+    const refreshVerifBtn = document.getElementById('adminRefreshVerifBtn');
+    if (refreshVerifBtn) refreshVerifBtn.addEventListener('click', loadAdminVerificationRequests);
     const exportUsersBtn = document.getElementById('adminExportUsersBtn');
     if (exportUsersBtn) exportUsersBtn.addEventListener('click', () => downloadAdminCsv('users'));
 
@@ -250,7 +252,7 @@ async function reloadActiveAdminTab() {
             await loadAdminReports();
             break;
         case 'users':
-            await loadAdminUsers();
+            await Promise.all([loadAdminUsers(), loadAdminVerificationRequests()]);
             break;
         case 'content':
             await loadAdminContent();
@@ -870,6 +872,67 @@ async function loadAdminUsers() {
                 }
             }
 
+            row.append(info, acts);
+            list.appendChild(row);
+        });
+    } catch (err) {
+        showToast(err.message);
+    }
+}
+
+async function loadAdminVerificationRequests() {
+    const list = document.getElementById('adminVerifList');
+    if (!list) return;
+    try {
+        const res = await apiFetch('admin.php?action=verification_requests');
+        const reqs = Array.isArray(res.requests) ? res.requests : [];
+        list.textContent = '';
+        if (!reqs.length) {
+            list.appendChild(createEmptyNote('Ko\'k belgi (Verifikatsiya) arizalari hozircha yo\'q.'));
+            return;
+        }
+        reqs.forEach((vr) => {
+            const row = document.createElement('div');
+            row.className = 'admin-row';
+            const info = document.createElement('div');
+            const ttl = document.createElement('strong');
+            const stMap = { pending: '⏳ Kutilmoqda', approved: '✅ Tasdiqlandi', rejected: '❌ Rad etildi' };
+            ttl.textContent = `@${vr.username} • ${vr.full_name} [${vr.category}] — ${stMap[vr.status] || vr.status}`;
+            const sub = document.createElement('div');
+            sub.className = 'muted';
+            sub.style.fontSize = '0.82rem';
+            sub.textContent = `${vr.reason}${vr.social_link ? ' • Havola: ' + vr.social_link : ''} • Obunachilar: ${vr.followers_count}`;
+            info.append(ttl, sub);
+
+            const acts = document.createElement('div');
+            acts.className = 'admin-row-actions';
+            if (vr.status === 'pending') {
+                const okBtn = document.createElement('button');
+                okBtn.type = 'button';
+                okBtn.className = 'btn btn-primary btn-xs';
+                okBtn.textContent = '✓ Tasdiqlash';
+                okBtn.onclick = async () => {
+                    const r = await apiFetch('admin.php?action=review_verification', {
+                        method: 'POST',
+                        body: JSON.stringify({ request_id: vr.id, decision: 'approve' }),
+                    });
+                    showToast(r.message || 'Tasdiqlandi');
+                    await Promise.all([loadAdminVerificationRequests(), loadAdminUsers()]);
+                };
+                const noBtn = document.createElement('button');
+                noBtn.type = 'button';
+                noBtn.className = 'btn btn-ghost btn-xs btn-danger-text';
+                noBtn.textContent = 'Rad etish';
+                noBtn.onclick = async () => {
+                    const r = await apiFetch('admin.php?action=review_verification', {
+                        method: 'POST',
+                        body: JSON.stringify({ request_id: vr.id, decision: 'reject' }),
+                    });
+                    showToast(r.message || 'Rad etildi');
+                    await loadAdminVerificationRequests();
+                };
+                acts.append(okBtn, noBtn);
+            }
             row.append(info, acts);
             list.appendChild(row);
         });
